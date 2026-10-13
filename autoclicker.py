@@ -790,6 +790,8 @@ class AutoClickerApp:
                 type_str = f"drag➔({getattr(a, 'drag_to_x', a.x)},{getattr(a, 'drag_to_y', a.y)})"
             elif a.click_type == "zoom_out":
                 type_str = f"zoom_out(x{a.repeat})"
+            elif a.click_type in ("none", "check_only"):
+                type_str = "check_only"
 
             tag = "running" if i == self.current_step_index else "normal"
             self.tree.insert("", "end", values=(
@@ -905,7 +907,7 @@ class AutoClickerApp:
         act_frame.grid(row=2, column=1, sticky="w", pady=4)
         type_var = tk.StringVar(value=action.click_type)
         type_combo = ttk.Combobox(
-            act_frame, textvariable=type_var, values=["left", "right", "double", "drag", "zoom_out"],
+            act_frame, textvariable=type_var, values=["left", "right", "double", "drag", "zoom_out", "none"],
             state="readonly", width=11
         )
         type_combo.pack(side="left")
@@ -2567,15 +2569,26 @@ class AutoClickerApp:
             dy_end = getattr(action, "drag_to_y", action.y + 500)
             desc = action.description or "Camera Drag"
             self._log(f"↔ [{action_index+1}] {desc}: Dragging from ({action.x},{action.y}) to ({dx_end},{dy_end})")
-            if self.human_mode:
-                drag_with_curve(action.x, action.y, dx_end, dy_end, speed=self.movement_speed)
-            else:
-                set_cursor_pos(action.x, action.y)
-                mouse_down(action.x, action.y)
-                time.sleep(0.08)
-                set_cursor_pos(dx_end, dy_end)
-                time.sleep(0.08)
-                mouse_up(dx_end, dy_end)
+            try:
+                if self.human_mode:
+                    drag_with_curve(action.x, action.y, dx_end, dy_end, speed=self.movement_speed)
+                else:
+                    from input_sender import mouse_down, mouse_up
+                    try:
+                        set_cursor_pos(action.x, action.y)
+                        mouse_down(action.x, action.y)
+                        time.sleep(0.08)
+                        set_cursor_pos(dx_end, dy_end)
+                        time.sleep(0.08)
+                    finally:
+                        mouse_up(dx_end, dy_end)
+            except Exception as e:
+                self._log(f"❌ Drag error: {e}")
+                try:
+                    from input_sender import mouse_up
+                    mouse_up(dx_end, dy_end)
+                except Exception:
+                    pass
             delay = action.delay_to_next
             if action.randomize_time > 0:
                 delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
@@ -2641,25 +2654,29 @@ class AutoClickerApp:
             if action.verify_click:
                 before_rgb = get_pixel_color(fx, fy)
 
-            # ── Move mouse (human-like or direct) ──
+            # ── Move mouse (human-like or direct) & Click ──
             try:
-                if self.human_mode:
-                    move_with_overshoot(
-                        fx, fy,
-                        overshoot_chance=self.overshoot_chance,
-                        speed=self.movement_speed
-                    )
+                if action.click_type in ("none", "check_only"):
+                    desc = action.description or f"({fx},{fy})"
+                    self._log(f"👁 [{action_index+1}] {desc}: Condition verified at ({action.x},{action.y}) [check only - no click]")
                 else:
-                    set_cursor_pos(fx, fy)
+                    if self.human_mode:
+                        move_with_overshoot(
+                            fx, fy,
+                            overshoot_chance=self.overshoot_chance,
+                            speed=self.movement_speed
+                        )
+                    else:
+                        set_cursor_pos(fx, fy)
 
-                # ── Click ──
-                if action.click_type == "double":
-                    send_double_click(fx, fy)
-                else:
-                    send_click(fx, fy, button=action.click_type)
+                    # ── Click ──
+                    if action.click_type == "double":
+                        send_double_click(fx, fy)
+                    else:
+                        send_click(fx, fy, button=action.click_type)
 
-                desc = action.description or f"({fx},{fy})"
-                self._log(f"🖱 [{action_index+1}] {desc} at ({fx},{fy}) [{action.click_type}]")
+                    desc = action.description or f"({fx},{fy})"
+                    self._log(f"🖱 [{action_index+1}] {desc} at ({fx},{fy}) [{action.click_type}]")
 
             except Exception as e:
                 self._log(f"❌ Click error: {e}")
@@ -2726,71 +2743,81 @@ class AutoClickerApp:
 
     def _clicker_loop(self):
         """Main clicker loop running in background thread with IF/ELIF/ELSE branch routing."""
-        self._read_settings()
+        try:
+            self._read_settings()
 
-        loop_mode = self.loop_mode_var.get()
-        loop_count = 0
-        duration_sec = 0
+            loop_mode = self.loop_mode_var.get()
+            loop_count = 0
+            duration_sec = 0
 
-        if loop_mode == "count":
-            try:
-                loop_count = int(self.loop_count_var.get())
-            except ValueError:
-                loop_count = 5
-        elif loop_mode == "duration":
-            try:
-                duration_sec = float(self.duration_var.get()) * 60
-            except ValueError:
-                duration_sec = 30 * 60
+            if loop_mode == "count":
+                try:
+                    loop_count = int(self.loop_count_var.get())
+                except ValueError:
+                    loop_count = 5
+            elif loop_mode == "duration":
+                try:
+                    duration_sec = float(self.duration_var.get()) * 60
+                except ValueError:
+                    duration_sec = 30 * 60
 
-        start_time = time.time()
-        iteration = 0
+            start_time = time.time()
+            iteration = 0
 
-        while not self.stop_event.is_set():
-            iteration += 1
+            while not self.stop_event.is_set():
+                iteration += 1
 
-            # Check loop termination
-            if loop_mode == "count" and iteration > loop_count:
-                break
-            if loop_mode == "duration" and (time.time() - start_time) >= duration_sec:
-                self._log(f"⏱ Duration ({self.duration_var.get()} min) reached. Stopping.")
-                break
-
-            if loop_mode == "infinite":
-                self._log(f"── Loop {iteration} (infinite) ──")
-            elif loop_mode == "count":
-                self._log(f"── Loop {iteration}/{loop_count} ──")
-            else:
-                elapsed_min = (time.time() - start_time) / 60
-                total_min = duration_sec / 60
-                self._log(f"── Loop {iteration} ({elapsed_min:.1f}/{total_min:.0f} min) ──")
-
-            idx = 0
-            n_actions = len(self.click_actions)
-            while idx < n_actions:
-                if self.stop_event.is_set():
+                # Check loop termination
+                if loop_mode == "count" and iteration > loop_count:
                     break
-                # Check duration mid-loop
                 if loop_mode == "duration" and (time.time() - start_time) >= duration_sec:
+                    self._log(f"⏱ Duration ({self.duration_var.get()} min) reached. Stopping.")
                     break
 
-                action = self.click_actions[idx]
-                outcome, next_target = self._perform_click(action, idx)
+                if loop_mode == "infinite":
+                    self._log(f"── Loop {iteration} (infinite) ──")
+                elif loop_mode == "count":
+                    self._log(f"── Loop {iteration}/{loop_count} ──")
+                else:
+                    elapsed_min = (time.time() - start_time) / 60
+                    total_min = duration_sec / 60
+                    self._log(f"── Loop {iteration} ({elapsed_min:.1f}/{total_min:.0f} min) ──")
 
-                if outcome == "stop" or self.stop_event.is_set():
-                    break
-                elif outcome == "restart":
-                    idx = 0
-                elif outcome == "jump":
-                    idx = max(0, min(next_target, n_actions - 1))
-                else:  # "next"
-                    idx += 1
+                idx = 0
+                n_actions = len(self.click_actions)
+                while idx < n_actions:
+                    if self.stop_event.is_set():
+                        break
+                    # Check duration mid-loop
+                    if loop_mode == "duration" and (time.time() - start_time) >= duration_sec:
+                        break
 
-        self._highlight_step(-1)
-        self.root.after(0, self._set_stopped)
-        self._log("⏹ Stopped.")
-        if self.beep_enabled:
-            beep_async(beep_info)
+                    action = self.click_actions[idx]
+                    outcome, next_target = self._perform_click(action, idx)
+
+                    if outcome == "stop" or self.stop_event.is_set():
+                        break
+                    elif outcome == "restart":
+                        idx = 0
+                    elif outcome == "jump":
+                        idx = max(0, min(next_target, n_actions - 1))
+                    else:  # "next"
+                        idx += 1
+
+        except Exception as e:
+            self._log(f"❌ Clicker loop error: {e}")
+        finally:
+            try:
+                from input_sender import mouse_up, get_cursor_pos
+                cx, cy = get_cursor_pos()
+                mouse_up(cx, cy)
+            except Exception:
+                pass
+            self._highlight_step(-1)
+            self.root.after(0, self._set_stopped)
+            self._log("⏹ Stopped.")
+            if self.beep_enabled:
+                beep_async(beep_info)
 
     # ═══════════════════════════════════════════════════════════════════
     #  START / PAUSE / STOP
@@ -2891,6 +2918,14 @@ class AutoClickerApp:
         self.stop_event.set()
         self.pause_event.set()  # Unblock if paused
         self._log("⏹ Stopping...")
+        try:
+            from input_sender import mouse_up, get_cursor_pos
+            cx, cy = get_cursor_pos()
+            mouse_up(cx, cy)
+        except Exception:
+            pass
+        if hasattr(self, "clicker_thread") and (not self.clicker_thread.is_alive()):
+            self._set_stopped()
 
     def _set_stopped(self):
         self.is_running = False

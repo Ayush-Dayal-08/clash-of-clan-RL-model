@@ -76,10 +76,11 @@ def _to_absolute(x, y):
 
 
 def _send_input(input_struct):
-    """Send a single INPUT struct to Windows."""
+    """Send a single INPUT struct to Windows with fallback to mouse_event."""
     result = user32.SendInput(1, ctypes.byref(input_struct), ctypes.sizeof(INPUT))
     if result != 1:
-        raise RuntimeError(f"SendInput failed (returned {result})")
+        mi = input_struct.union.mi
+        user32.mouse_event(mi.dwFlags, mi.dx, mi.dy, mi.mouseData, 0)
 
 
 def get_cursor_pos():
@@ -91,6 +92,7 @@ def get_cursor_pos():
 
 def set_cursor_pos(x, y):
     """Move cursor to absolute screen position."""
+    user32.SetCursorPos(int(x), int(y))
     abs_x, abs_y = _to_absolute(x, y)
     inp = INPUT()
     inp.type = INPUT_MOUSE

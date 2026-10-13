@@ -280,17 +280,32 @@ def drag_with_curve(start_x, start_y, end_x, end_y, speed=1.0):
     3. Presses mouse down.
     4. Drags smoothly along WindMouse path to end position.
     5. Pauses briefly at end position.
-    6. Releases mouse up.
+    6. Releases mouse up. Guaranteed via try...finally block.
     """
     move_with_overshoot(start_x, start_y, overshoot_chance=0.15, speed=speed)
     time.sleep(random.uniform(0.06, 0.12))
-    mouse_down(start_x, start_y, button="left")
-    time.sleep(random.uniform(0.08, 0.15))
 
-    path = wind_mouse_path(start_x, start_y, end_x, end_y, gravity=11.0, wind=1.5)
-    move_mouse_along_path(path, speed=speed)
+    dist = math.hypot(end_x - start_x, end_y - start_y)
+    max_step = max(8.0, min(30.0, dist / 15.0))
+    path = wind_mouse_path(
+        start_x, start_y, end_x, end_y,
+        gravity=9.0, wind=2.0,
+        min_wait=2, max_wait=max(4, int(8 / max(0.1, speed))),
+        max_step=max_step, target_area=max(5.0, dist * 0.05)
+    )
 
-    time.sleep(random.uniform(0.06, 0.12))
-    mouse_up(end_x, end_y, button="left")
-    time.sleep(random.uniform(0.05, 0.10))
+    try:
+        mouse_down(start_x, start_y, button="left")
+        time.sleep(random.uniform(0.08, 0.14))
+
+        for px, py, delay_ms in path:
+            set_cursor_pos(px, py)
+            if delay_ms > 0:
+                time.sleep(delay_ms / 1000.0 / max(0.1, speed))
+
+        time.sleep(random.uniform(0.08, 0.14))
+    finally:
+        mouse_up(end_x, end_y, button="left")
+        time.sleep(random.uniform(0.05, 0.10))
+
 
