@@ -27,10 +27,11 @@ import random
 
 from input_sender import (
     get_cursor_pos, set_cursor_pos, send_click, send_double_click,
-    get_screen_size
+    get_screen_size, send_hotkey_ctrl_minus
 )
 from human_mouse import (
-    move_human, move_with_overshoot, lognormal_delay, gaussian_jitter
+    move_human, move_with_overshoot, lognormal_delay, gaussian_jitter,
+    drag_with_curve
 )
 from anomaly_detector import (
     beep_warning, beep_critical, beep_info, beep_success, beep_async,
@@ -80,6 +81,8 @@ class ClickAction:
                  description="",
                  # Basic safety checks
                  check_focus=True, check_bounds=True, verify_click=False,
+                 # Drag end coordinates (used when click_type == "drag")
+                 drag_to_x=0, drag_to_y=0,
                  # Pixel Condition 1 (Primary)
                  check_pixel=False, reference_color=None, pixel_tolerance=30,
                  pixel_radius=5, pixel_mode="rgb_hue",
@@ -100,6 +103,9 @@ class ClickAction:
         self.randomize_time = randomize_time
         self.repeat = repeat
         self.description = description
+        # Drag coordinates
+        self.drag_to_x = drag_to_x
+        self.drag_to_y = drag_to_y
         # Safety
         self.check_focus = check_focus
         self.check_bounds = check_bounds
@@ -145,6 +151,7 @@ class ClickAction:
         valid_keys = {
             "x", "y", "delay_to_next", "click_type",
             "randomize_pos", "randomize_time", "repeat", "description",
+            "drag_to_x", "drag_to_y",
             "check_focus", "check_bounds", "verify_click",
             "check_pixel", "reference_color", "pixel_tolerance", "pixel_radius", "pixel_mode",
             "check_pixel2", "pixel2_x", "pixel2_y", "pixel2_color", "pixel2_tolerance", "pixel2_radius", "pixel2_mode",
@@ -778,10 +785,16 @@ class AutoClickerApp:
 
             checks_str = ",".join(checks) if checks else "-"
 
+            type_str = a.click_type
+            if a.click_type == "drag":
+                type_str = f"drag➔({getattr(a, 'drag_to_x', a.x)},{getattr(a, 'drag_to_y', a.y)})"
+            elif a.click_type == "zoom_out":
+                type_str = f"zoom_out(x{a.repeat})"
+
             tag = "running" if i == self.current_step_index else "normal"
             self.tree.insert("", "end", values=(
                 i + 1, a.description or "-", a.x, a.y,
-                f"{a.delay_to_next:.1f}", a.click_type,
+                f"{a.delay_to_next:.1f}", type_str,
                 a.randomize_pos, f"{a.randomize_time:.1f}",
                 a.repeat, checks_str
             ), tags=(tag,))
@@ -886,65 +899,101 @@ class AutoClickerApp:
 
         ttk.Button(pos_frame, text="🎯 Pick from Screen", command=pick_position).pack(side="left")
 
-        # Click Type & Repeat
-        ttk.Label(tab1, text="Click Action:").grid(row=2, column=0, sticky="w", pady=4)
+        # Action Type & Repeat
+        ttk.Label(tab1, text="Action Type:").grid(row=2, column=0, sticky="w", pady=4)
         act_frame = ttk.Frame(tab1)
         act_frame.grid(row=2, column=1, sticky="w", pady=4)
         type_var = tk.StringVar(value=action.click_type)
-        ttk.Combobox(
-            act_frame, textvariable=type_var, values=["left", "right", "double"],
-            state="readonly", width=10
-        ).pack(side="left")
+        type_combo = ttk.Combobox(
+            act_frame, textvariable=type_var, values=["left", "right", "double", "drag", "zoom_out"],
+            state="readonly", width=11
+        )
+        type_combo.pack(side="left")
         ttk.Label(act_frame, text="   Repeat:").pack(side="left")
         repeat_var = tk.StringVar(value=str(action.repeat))
         ttk.Entry(act_frame, textvariable=repeat_var, width=4).pack(side="left", padx=2)
         ttk.Label(act_frame, text="time(s)").pack(side="left")
 
+        # Drag Target Coordinates (Visible when Action Type is 'drag')
+        drag_frame = ttk.Frame(tab1)
+        drag_frame.grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
+        ttk.Label(drag_frame, text="Drag To (End):").pack(side="left")
+        ttk.Label(drag_frame, text=" X:").pack(side="left")
+        drag_x_var = tk.StringVar(value=str(getattr(action, "drag_to_x", action.x)))
+        ttk.Entry(drag_frame, textvariable=drag_x_var, width=6).pack(side="left", padx=2)
+        ttk.Label(drag_frame, text=" Y:").pack(side="left")
+        drag_y_var = tk.StringVar(value=str(getattr(action, "drag_to_y", action.y + 500)))
+        ttk.Entry(drag_frame, textvariable=drag_y_var, width=6).pack(side="left", padx=2)
+
+        def pick_drag_end():
+            dlg.grab_release()
+            dlg.withdraw()
+
+            def on_pick_end(px, py):
+                drag_x_var.set(str(px))
+                drag_y_var.set(str(py))
+                dlg.deiconify()
+                dlg.grab_set()
+                dlg.focus_force()
+
+            self.root.after(200, lambda: PositionPicker(self.root, on_pick_end))
+
+        ttk.Button(drag_frame, text="🎯 Pick End Pos", command=pick_drag_end).pack(side="left", padx=6)
+
+        def _update_drag_state(*_):
+            if type_var.get() == "drag":
+                drag_frame.grid()
+            else:
+                drag_frame.grid_remove()
+
+        type_combo.bind("<<ComboboxSelected>>", _update_drag_state)
+        _update_drag_state()
+
         # Delay to next op
-        ttk.Label(tab1, text="Delay to Next Op:").grid(row=3, column=0, sticky="w", pady=4)
+        ttk.Label(tab1, text="Delay to Next Op:").grid(row=4, column=0, sticky="w", pady=4)
         del_frame = ttk.Frame(tab1)
-        del_frame.grid(row=3, column=1, sticky="w", pady=4)
+        del_frame.grid(row=4, column=1, sticky="w", pady=4)
         delay_var = tk.StringVar(value=str(action.delay_to_next))
         ttk.Entry(del_frame, textvariable=delay_var, width=6).pack(side="left", padx=(0, 4))
         ttk.Label(del_frame, text="seconds").pack(side="left")
 
         # Anti-Detection Randomization
-        ttk.Separator(tab1, orient="horizontal").grid(row=4, column=0, columnspan=2, sticky="ew", pady=(10, 6))
+        ttk.Separator(tab1, orient="horizontal").grid(row=5, column=0, columnspan=2, sticky="ew", pady=(10, 6))
         ttk.Label(
             tab1, text="── Anti-Detection Randomization ──", font=("Arial", 9, "bold"), foreground="#333"
-        ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
-        ttk.Label(tab1, text="Position Jitter:").grid(row=6, column=0, sticky="w", pady=3)
+        ttk.Label(tab1, text="Position Jitter:").grid(row=7, column=0, sticky="w", pady=3)
         pos_j_frame = ttk.Frame(tab1)
-        pos_j_frame.grid(row=6, column=1, sticky="w", pady=3)
+        pos_j_frame.grid(row=7, column=1, sticky="w", pady=3)
         rnd_pos_var = tk.StringVar(value=str(action.randomize_pos))
         ttk.Entry(pos_j_frame, textvariable=rnd_pos_var, width=5).pack(side="left", padx=(0, 4))
         ttk.Label(pos_j_frame, text="± px (Gaussian distribution)").pack(side="left")
 
-        ttk.Label(tab1, text="Timing Jitter:").grid(row=7, column=0, sticky="w", pady=3)
+        ttk.Label(tab1, text="Timing Jitter:").grid(row=8, column=0, sticky="w", pady=3)
         time_j_frame = ttk.Frame(tab1)
-        time_j_frame.grid(row=7, column=1, sticky="w", pady=3)
+        time_j_frame.grid(row=8, column=1, sticky="w", pady=3)
         rnd_time_var = tk.StringVar(value=str(action.randomize_time))
         ttk.Entry(time_j_frame, textvariable=rnd_time_var, width=5).pack(side="left", padx=(0, 4))
         ttk.Label(time_j_frame, text="± sec (Log-normal distribution)").pack(side="left")
 
         # Basic Safety Checks
-        ttk.Separator(tab1, orient="horizontal").grid(row=8, column=0, columnspan=2, sticky="ew", pady=(10, 6))
+        ttk.Separator(tab1, orient="horizontal").grid(row=9, column=0, columnspan=2, sticky="ew", pady=(10, 6))
         ttk.Label(
             tab1, text="── Window & Safety Checks ──", font=("Arial", 9, "bold"), foreground="#333"
-        ).grid(row=9, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        ).grid(row=10, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         focus_var = tk.BooleanVar(value=action.check_focus)
         ttk.Checkbutton(tab1, text="Check BlueStacks focus before click", variable=focus_var).grid(
-            row=10, column=0, columnspan=2, sticky="w", pady=2)
+            row=11, column=0, columnspan=2, sticky="w", pady=2)
 
         bounds_var = tk.BooleanVar(value=action.check_bounds)
         ttk.Checkbutton(tab1, text="Check screen boundaries before click", variable=bounds_var).grid(
-            row=11, column=0, columnspan=2, sticky="w", pady=2)
+            row=12, column=0, columnspan=2, sticky="w", pady=2)
 
         verify_var = tk.BooleanVar(value=action.verify_click)
         ttk.Checkbutton(tab1, text="Verify click landed (detect pixel change after click)", variable=verify_var).grid(
-            row=12, column=0, columnspan=2, sticky="w", pady=2)
+            row=13, column=0, columnspan=2, sticky="w", pady=2)
 
         # ═══════════════════════════════════════════════════════════════════
         #  TAB 2: IF / ELIF / ELSE LOGIC & MULTI-PIXEL
@@ -1601,6 +1650,8 @@ class AutoClickerApp:
                     randomize_time=float(rnd_time_var.get()),
                     repeat=int(repeat_var.get()),
                     description=desc_var.get(),
+                    drag_to_x=int(drag_x_var.get() or "0") if type_var.get() == "drag" else 0,
+                    drag_to_y=int(drag_y_var.get() or "0") if type_var.get() == "drag" else 0,
                     # Window & Safety
                     check_focus=focus_var.get(),
                     check_bounds=bounds_var.get(),
@@ -2310,13 +2361,15 @@ class AutoClickerApp:
         p2_rad = getattr(action, "pixel2_radius", 5)
         p2_mode = getattr(action, "pixel2_mode", "rgb_hue")
 
-        # Potential Stage 2 troop step (usually Step 14 / action_index + 2)
+        # Potential Stage 2 troop step (scan forward for first step with check_pixel & reference_color that is not return-home / restart)
         stage2_step = None
-        stage2_idx = action_index + 2
-        if stage2_idx < len(self.click_actions):
-            cand = self.click_actions[stage2_idx]
-            if cand.check_pixel and cand.reference_color:
+        stage2_idx = None
+        for i in range(action_index + 1, len(self.click_actions)):
+            cand = self.click_actions[i]
+            if cand.check_pixel and cand.reference_color and cand.on_success != "restart":
                 stage2_step = cand
+                stage2_idx = i
+                break
 
         log_extra = f" | Stage 2 ({stage2_step.x},{stage2_step.y})" if stage2_step else ""
         self._log(
@@ -2470,6 +2523,83 @@ class AutoClickerApp:
                         f"— Skipping Step #{action_index+1} and proceeding directly to Stage 2!"
                     )
                     return ("next", action_index + 1)
+
+        # ── Zoom Out Action (Ctrl + Minus) ──
+        if action.click_type == "zoom_out":
+            if action.check_focus and not check_bluestacks_focus():
+                self._log("⚠️ BlueStacks not focused for zoom_out — waiting briefly...")
+                time.sleep(0.3)
+            reps = max(1, action.repeat)
+            desc = action.description or "Zoom Out"
+            self._log(f"🔍 [{action_index+1}] {desc} (Ctrl + Minus x{reps})")
+            send_hotkey_ctrl_minus(repeat=reps)
+            delay = action.delay_to_next
+            if action.randomize_time > 0:
+                delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
+            delay = max(0.1, delay)
+            el = 0.0
+            while el < delay:
+                if self.stop_event.is_set():
+                    return ("stop", None)
+                if not self.pause_event.is_set():
+                    time.sleep(0.1)
+                    continue
+                chunk = min(0.05, delay - el)
+                time.sleep(chunk)
+                el += chunk
+
+            succ = getattr(action, "on_success", SUCCESS_NEXT)
+            if succ == SUCCESS_JUMP:
+                target = max(1, getattr(action, "jump_target", 1))
+                return ("jump", target - 1)
+            elif succ == SUCCESS_RESTART:
+                return ("restart", 0)
+            elif succ == SUCCESS_STOP:
+                return ("stop", None)
+            return ("next", action_index + 1)
+
+        # ── Camera Drag / Pan Action ──
+        if action.click_type == "drag":
+            if action.check_focus and not check_bluestacks_focus():
+                self._log("⚠️ BlueStacks not focused for drag — waiting briefly...")
+                time.sleep(0.3)
+            dx_end = getattr(action, "drag_to_x", action.x)
+            dy_end = getattr(action, "drag_to_y", action.y + 500)
+            desc = action.description or "Camera Drag"
+            self._log(f"↔ [{action_index+1}] {desc}: Dragging from ({action.x},{action.y}) to ({dx_end},{dy_end})")
+            if self.human_mode:
+                drag_with_curve(action.x, action.y, dx_end, dy_end, speed=self.movement_speed)
+            else:
+                set_cursor_pos(action.x, action.y)
+                mouse_down(action.x, action.y)
+                time.sleep(0.08)
+                set_cursor_pos(dx_end, dy_end)
+                time.sleep(0.08)
+                mouse_up(dx_end, dy_end)
+            delay = action.delay_to_next
+            if action.randomize_time > 0:
+                delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
+            delay = max(0.1, delay)
+            el = 0.0
+            while el < delay:
+                if self.stop_event.is_set():
+                    return ("stop", None)
+                if not self.pause_event.is_set():
+                    time.sleep(0.1)
+                    continue
+                chunk = min(0.05, delay - el)
+                time.sleep(chunk)
+                el += chunk
+
+            succ = getattr(action, "on_success", SUCCESS_NEXT)
+            if succ == SUCCESS_JUMP:
+                target = max(1, getattr(action, "jump_target", 1))
+                return ("jump", target - 1)
+            elif succ == SUCCESS_RESTART:
+                return ("restart", 0)
+            elif succ == SUCCESS_STOP:
+                return ("stop", None)
+            return ("next", action_index + 1)
 
         checks_config = self._build_checks_config(action)
 

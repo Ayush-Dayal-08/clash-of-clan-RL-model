@@ -9,7 +9,7 @@ and log-normal delay distributions.
 import math
 import random
 import time
-from input_sender import get_cursor_pos, set_cursor_pos, get_screen_size
+from input_sender import get_cursor_pos, set_cursor_pos, get_screen_size, mouse_down, mouse_up
 
 
 # ── WindMouse Algorithm ────────────────────────────────────────────────
@@ -270,3 +270,27 @@ def gaussian_jitter(x, y, radius):
     jy = max(0, min(screen_h - 1, jy))
 
     return jx, jy
+
+
+def drag_with_curve(start_x, start_y, end_x, end_y, speed=1.0):
+    """
+    Simulate a realistic human touch-and-drag gesture.
+    1. Moves cursor to start position.
+    2. Pauses briefly (touch contact).
+    3. Presses mouse down.
+    4. Drags smoothly along WindMouse path to end position.
+    5. Pauses briefly at end position.
+    6. Releases mouse up.
+    """
+    move_with_overshoot(start_x, start_y, overshoot_chance=0.15, speed=speed)
+    time.sleep(random.uniform(0.06, 0.12))
+    mouse_down(start_x, start_y, button="left")
+    time.sleep(random.uniform(0.08, 0.15))
+
+    path = wind_mouse_path(start_x, start_y, end_x, end_y, gravity=11.0, wind=1.5)
+    move_mouse_along_path(path, speed=speed)
+
+    time.sleep(random.uniform(0.06, 0.12))
+    mouse_up(end_x, end_y, button="left")
+    time.sleep(random.uniform(0.05, 0.10))
+

@@ -195,3 +195,28 @@ def send_double_click(x, y, hold_ms=None, gap_ms=None):
     x2 = x + random.choice([-1, 0, 0, 1])
     y2 = y + random.choice([-1, 0, 0, 1])
     send_click(x2, y2, "left", hold_ms)
+
+
+def send_hotkey_ctrl_minus(repeat=3, delay_between=0.15):
+    """
+    Send Ctrl + Minus keyboard shortcut to zoom out in BlueStacks.
+    Repeats `repeat` times (default 3) to reach maximum zoom-out limit.
+    """
+    VK_CONTROL = 0x11
+    VK_OEM_MINUS = 0xBD
+    KEYEVENTF_KEYUP = 0x0002
+
+    # Press Ctrl down
+    user32.keybd_event(VK_CONTROL, 0, 0, 0)
+    time.sleep(0.05)
+    try:
+        for _ in range(repeat):
+            # Press Minus down & up
+            user32.keybd_event(VK_OEM_MINUS, 0, 0, 0)
+            time.sleep(0.04)
+            user32.keybd_event(VK_OEM_MINUS, 0, KEYEVENTF_KEYUP, 0)
+            time.sleep(delay_between)
+    finally:
+        # Release Ctrl
+        user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+
