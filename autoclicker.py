@@ -530,7 +530,6 @@ class AutoClickerApp:
         self.current_step_index = -1
         self.pin_manager = TargetPinManager(self)
         self.baseline_window_rect = None
-        self.last_hero_skill_trigger = 0.0
 
         # Settings
         self.human_mode = True
@@ -769,23 +768,20 @@ class AutoClickerApp:
                 checks.append("V")
 
             # Workflow indicators
-            if ("hero skill" in (a.description or "").lower() or "hero ability" in (a.description or "").lower()) and a.check_pixel:
-                checks.insert(0, "🛡WATCHDOG")
-            else:
-                succ = getattr(a, "on_success", "next")
-                if succ == "jump":
-                    checks.append(f"➔#{getattr(a, 'jump_target', 1)}")
-                elif succ == "restart":
-                    checks.append("➔🔄")
-                fail = getattr(a, "on_failure", "")
-                if fail == "jump":
-                    checks.append(f"≠➔#{getattr(a, 'fail_jump_target', 1)}")
-                elif fail == "skip":
-                    checks.append("≠⏭")
-                elif fail == "wait_retry":
-                    wt = getattr(a, "wait_timeout", 0.0)
-                    if wt > 0:
-                        checks.append(f"⏳{int(wt)}s")
+            succ = getattr(a, "on_success", "next")
+            if succ == "jump":
+                checks.append(f"➔#{getattr(a, 'jump_target', 1)}")
+            elif succ == "restart":
+                checks.append("➔🔄")
+            fail = getattr(a, "on_failure", "")
+            if fail == "jump":
+                checks.append(f"≠➔#{getattr(a, 'fail_jump_target', 1)}")
+            elif fail == "skip":
+                checks.append("≠⏭")
+            elif fail == "wait_retry":
+                wt = getattr(a, "wait_timeout", 0.0)
+                if wt > 0:
+                    checks.append(f"⏳{int(wt)}s")
 
             checks_str = ",".join(checks) if checks else "-"
 
@@ -2279,8 +2275,6 @@ class AutoClickerApp:
                     time.sleep(0.1)
                     continue
                 time.sleep(0.05)
-                # ── HERO SKILL WATCHDOG (Rechargeable Ability during Stage 2 wait) ──
-                self._poll_hero_skill_watchdog()
                 # Re-run checks against anchor coordinates
                 result = run_pre_click_checks(action.x, action.y, checks_config)
                 if result.passed:
@@ -2342,129 +2336,6 @@ class AutoClickerApp:
 
         return "continue"
 
-    def _get_return_home_step(self):
-        """
-        Locate the master 'Return Home' step in the action sequence.
-        Searches backwards for an action with 'return home' in its description
-        (excluding check-only steps like 'check p1 return home').
-        Returns (action, index) or (None, -1).
-        """
-        for idx in range(len(self.click_actions) - 1, -1, -1):
-            act = self.click_actions[idx]
-            desc = (act.description or "").lower()
-            if "return home" in desc and "check" not in desc:
-                return act, idx
-        # Fallback: search without exclusion
-        for idx in range(len(self.click_actions) - 1, -1, -1):
-            act = self.click_actions[idx]
-            desc = (act.description or "").lower()
-            if "return home" in desc:
-                return act, idx
-        if self.click_actions:
-            return self.click_actions[-1], len(self.click_actions) - 1
-        return None, -1
-
-    def _get_hero_skill_step(self):
-        """
-        Locate the configured Hero Skill watchdog action in the sequence.
-        Returns the ClickAction or None.
-        """
-        for act in self.click_actions:
-            desc = (act.description or "").lower()
-            if ("hero skill" in desc or "hero ability" in desc) and act.check_pixel:
-                return act
-        return None
-
-    def _check_hero_skill_ready(self, skill_step):
-        """
-        Check if the hero skill condition is met (Pixel 1 AND/OR Pixel 2).
-        Returns (True, (click_x, click_y)) if ready, otherwise (False, None).
-        """
-        if not skill_step or not skill_step.check_pixel or not skill_step.reference_color:
-            return False, None
-
-        p1_x = getattr(skill_step, "anchor_x", skill_step.x)
-        p1_y = getattr(skill_step, "anchor_y", skill_step.y)
-        p1_ref = skill_step.reference_color
-        p1_tol = getattr(skill_step, "pixel_tolerance", 30)
-        p1_rad = getattr(skill_step, "pixel_radius", 5)
-        p1_mode = getattr(skill_step, "pixel_mode", "rgb_hue")
-
-        p1_ok, _, p1_coord, _ = check_pixel_in_radius(
-            p1_x, p1_y, p1_ref, tolerance=p1_tol, radius=p1_rad, mode=p1_mode
-        )
-
-        if getattr(skill_step, "check_pixel2", False) and getattr(skill_step, "pixel2_color", None):
-            p2_x = getattr(skill_step, "pixel2_x", skill_step.x)
-            p2_y = getattr(skill_step, "pixel2_y", skill_step.y)
-            p2_ref = skill_step.pixel2_color
-            p2_tol = getattr(skill_step, "pixel2_tolerance", 30)
-            p2_rad = getattr(skill_step, "pixel2_radius", 5)
-            p2_mode = getattr(skill_step, "pixel2_mode", "rgb_hue")
-            logic = str(getattr(skill_step, "pixel_logic", "AND")).upper()
-
-            p2_ok, _, _, _ = check_pixel_in_radius(
-                p2_x, p2_y, p2_ref, tolerance=p2_tol, radius=p2_rad, mode=p2_mode
-            )
-
-            if logic == "OR":
-                ready = p1_ok or p2_ok
-            else:  # "AND"
-                ready = p1_ok and p2_ok
-        else:
-            ready = p1_ok
-
-        if ready:
-            target_x = p1_coord[0] if (p1_ok and p1_coord) else skill_step.x
-            target_y = p1_coord[1] if (p1_ok and p1_coord) else skill_step.y
-            return True, (target_x, target_y)
-        return False, None
-
-    def _trigger_hero_skill(self, skill_step, target_pos=None):
-        """
-        Trigger the hero skill button click with human-like or direct cursor movement.
-        """
-        tx, ty = target_pos if target_pos else (skill_step.x, skill_step.y)
-        rnd_pos = getattr(skill_step, "randomize_pos", 0)
-        if rnd_pos > 0:
-            cx, cy = gaussian_jitter(tx, ty, min(8, rnd_pos))
-        else:
-            cx, cy = tx, ty
-
-        click_btn = getattr(skill_step, "click_type", "left") or "left"
-        self._log(f"⚡ [WATCHDOG] Hero ability charged & ready! Triggering skill at ({cx},{cy}) [{click_btn}]...")
-        try:
-            if self.human_mode:
-                move_with_overshoot(cx, cy, overshoot_chance=self.overshoot_chance, speed=self.movement_speed)
-            else:
-                set_cursor_pos(cx, cy)
-            send_click(cx, cy, button=click_btn)
-            if self.beep_enabled:
-                beep_async(beep_success, count=1, freq=1200, duration_ms=100)
-        except Exception as e:
-            self._log(f"❌ Error triggering hero skill: {e}")
-
-    def _poll_hero_skill_watchdog(self):
-        """
-        Polls the hero skill watchdog if configured and cooldown has elapsed.
-        Returns True if triggered, False otherwise.
-        """
-        now = time.time()
-        # Cooldown of at least 3.5s to allow ability animation to finish and meter to reset
-        if (now - getattr(self, "last_hero_skill_trigger", 0.0)) < 3.5:
-            return False
-
-        hero_skill = self._get_hero_skill_step()
-        if not hero_skill:
-            return False
-
-        ready, h_pos = self._check_hero_skill_ready(hero_skill)
-        if ready:
-            self._trigger_hero_skill(hero_skill, h_pos)
-            self.last_hero_skill_trigger = time.time()
-            return True
-        return False
-
     def _perform_watch_mode(self, action, action_index):
         """
         Dynamic Battle Watcher (0-55s Multi-Signal Polling):
@@ -2472,7 +2343,6 @@ class AutoClickerApp:
           Signal 1 (Fast-Forward at P1): Battle running at ~50s ➔ Click Fast-Forward, wait 7s, proceed to next step.
           Signal 2 (Return Home at P2): Player lost early (< 55s) ➔ Click Return Home, wait 5s, restart loop.
           Signal 3 (Stage 2 Troop / 3-star early win): Won Stage 1 early (< 55s) ➔ Jump directly to Stage 2 deploy.
-          Signal 4 (Hero Skill Watchdog): Hero ability charged ➔ Trigger hero skill and resume watching!
           Timeout: If max wait reached without match ➔ proceed to next step.
         """
         max_wait = getattr(action, "wait_timeout", 55.0)
@@ -2486,15 +2356,15 @@ class AutoClickerApp:
         p1_rad = getattr(action, "pixel_radius", 5)
         p1_mode = getattr(action, "pixel_mode", "rgb_hue")
 
-        # Check Return Home step; inherit P2 properties so single change cures whole workflow
-        rh_step, rh_idx = self._get_return_home_step()
-        if rh_step and rh_step.reference_color:
-            p2_x = rh_step.x
-            p2_y = rh_step.y
-            p2_ref = rh_step.reference_color
-            p2_tol = getattr(rh_step, "pixel_tolerance", 30)
-            p2_rad = getattr(rh_step, "pixel_radius", 5)
-            p2_mode = getattr(rh_step, "pixel_mode", "rgb_hue")
+        # Check if the last step is Return Home; inherit P2 properties so single change cures whole workflow
+        last_step = self.click_actions[-1] if self.click_actions else None
+        if last_step and "return home" in (last_step.description or "").lower() and last_step.reference_color:
+            p2_x = last_step.x
+            p2_y = last_step.y
+            p2_ref = last_step.reference_color
+            p2_tol = getattr(last_step, "pixel_tolerance", 30)
+            p2_rad = getattr(last_step, "pixel_radius", 5)
+            p2_mode = getattr(last_step, "pixel_mode", "rgb_hue")
         else:
             p2_x = getattr(action, "pixel2_x", action.x)
             p2_y = getattr(action, "pixel2_y", action.y)
@@ -2513,12 +2383,10 @@ class AutoClickerApp:
                 stage2_idx = i
                 break
 
-        hero_skill = self._get_hero_skill_step()
-        log_hero = f" | 🛡 Hero Skill Watchdog ({hero_skill.x},{hero_skill.y})" if hero_skill else ""
         log_extra = f" | Stage 2 ({stage2_step.x},{stage2_step.y})" if stage2_step else ""
         self._log(
             f"👀 [Step {action_index+1}] Battle Watcher Active (Max {int(max_wait)}s): "
-            f"Watching P1 FastFwd ({p1_x},{p1_y}) | P2 ReturnHome ({p2_x},{p2_y}){log_extra}{log_hero}"
+            f"Watching P1 FastFwd ({p1_x},{p1_y}) | P2 ReturnHome ({p2_x},{p2_y}){log_extra}"
         )
 
         def _click_pos(cx_target, cy_target, btn="left"):
@@ -2541,7 +2409,6 @@ class AutoClickerApp:
                 if not self.pause_event.is_set():
                     time.sleep(0.1)
                     continue
-                self._poll_hero_skill_watchdog()
                 time.sleep(min(0.05, max(0.01, w_end - time.time())))
             return True
 
@@ -2567,9 +2434,6 @@ class AutoClickerApp:
             if time.time() - last_log_time >= 5.0:
                 last_log_time = time.time()
                 self._log(f"⏳ Watching battle phase... {elapsed:.0f}/{int(max_wait)}s elapsed")
-
-            # ── HERO SKILL WATCHDOG (Rechargeable Ability during Stage 1) ──
-            self._poll_hero_skill_watchdog()
 
             # ── PRIORITY 1: Stage 2 Troop Detection (100% Win Confirmation) ──
             # If Stage 2 troop appears, we 100% WON Stage 1!
@@ -2624,10 +2488,9 @@ class AutoClickerApp:
                             return ("jump", stage2_idx)
 
                     self._log(f"💥 Early Battle End / Loss detected at {elapsed:.1f}s! Return Home button appeared.")
-                    target_jump_idx = rh_idx if rh_idx >= 0 else (len(self.click_actions) - 1)
-                    desc = self.click_actions[target_jump_idx].description if target_jump_idx < len(self.click_actions) else "Return Home"
-                    self._log(f"↪ Jumping to Step #{target_jump_idx + 1} ({desc}) to execute Return Home!")
-                    return ("jump", target_jump_idx)
+                    last_idx = len(self.click_actions) - 1
+                    self._log(f"↪ Jumping to final Step #{last_idx + 1} ({self.click_actions[last_idx].description}) to execute Return Home!")
+                    return ("jump", last_idx)
 
             # Fast polling: 50ms
             time.sleep(0.05)
@@ -2645,29 +2508,24 @@ class AutoClickerApp:
         """
         self._highlight_step(action_index)
 
-        # ── Hero Skill Step: Background Watchdog (Skip sequential execution) ──
-        if ("hero skill" in (action.description or "").lower() or "hero ability" in (action.description or "").lower()) and action.check_pixel:
-            self._log(f"🛡 [{action_index+1}] '{action.description}' operates as an active Watchdog during battle — skipping sequential step.")
-            return ("next", action_index + 1)
-
         # ── Battle Watcher Mode (Dynamic 0-55s multi-signal watcher) ──
         if getattr(action, "pixel_logic", "") == "WATCH" and action.check_pixel:
             return self._perform_watch_mode(action, action_index)
 
-        # ── Step 16 / Return Home Sync: Dynamically inherit from master Return Home step ──
-        if "return home" in (action.description or "").lower() and "check" in (action.description or "").lower():
-            rh_step, rh_idx = self._get_return_home_step()
-            if rh_step and rh_step.reference_color:
-                action.x = rh_step.x
-                action.y = rh_step.y
-                action.reference_color = rh_step.reference_color
-                action.pixel_tolerance = getattr(rh_step, "pixel_tolerance", 30)
-                action.pixel_radius = getattr(rh_step, "pixel_radius", 5)
-                action.pixel_mode = getattr(rh_step, "pixel_mode", "rgb_hue")
-                action.jump_target = rh_idx + 1
+        # ── Step 16 / Return Home Sync: Dynamically inherit from final Return Home step ──
+        if "return home" in (action.description or "").lower() and action_index < len(self.click_actions) - 1:
+            last_step = self.click_actions[-1]
+            if "return home" in (last_step.description or "").lower():
+                action.x = last_step.x
+                action.y = last_step.y
+                action.reference_color = last_step.reference_color
+                action.pixel_tolerance = getattr(last_step, "pixel_tolerance", 30)
+                action.pixel_radius = getattr(last_step, "pixel_radius", 5)
+                action.pixel_mode = getattr(last_step, "pixel_mode", "rgb_hue")
+                action.jump_target = len(self.click_actions)
 
         # ── Stage 2 Win Priority Override (Ignore Return Home on green grass false positive) ──
-        if "check" in (action.description or "").lower() and "return home" in (action.description or "").lower() and action_index + 1 < len(self.click_actions):
+        if "return home" in (action.description or "").lower() and action_index + 1 < len(self.click_actions):
             next_action = self.click_actions[action_index + 1]
             if next_action.check_pixel and next_action.reference_color:
                 s2_ok, _, _, _ = check_pixel_in_radius(
@@ -2880,7 +2738,6 @@ class AutoClickerApp:
                     # Paused — don't count this time
                     time.sleep(0.1)
                     continue
-                self._poll_hero_skill_watchdog()
                 chunk = min(0.05, delay - elapsed)
                 time.sleep(chunk)
                 elapsed += chunk
@@ -2925,7 +2782,6 @@ class AutoClickerApp:
 
             while not self.stop_event.is_set():
                 iteration += 1
-                self.last_hero_skill_trigger = 0.0
 
                 # Check loop termination
                 if loop_mode == "count" and iteration > loop_count:
@@ -3008,7 +2864,6 @@ class AutoClickerApp:
         self.is_paused = False
         self.stop_event.clear()
         self.pause_event.set()
-        self.last_hero_skill_trigger = 0.0
 
         self.start_btn.config(state="disabled", bg="#999")
         self.pause_btn.config(state="normal")
