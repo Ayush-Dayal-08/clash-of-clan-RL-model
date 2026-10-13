@@ -2356,12 +2356,22 @@ class AutoClickerApp:
         p1_rad = getattr(action, "pixel_radius", 5)
         p1_mode = getattr(action, "pixel_mode", "rgb_hue")
 
-        p2_x = getattr(action, "pixel2_x", action.x)
-        p2_y = getattr(action, "pixel2_y", action.y)
-        p2_ref = getattr(action, "pixel2_color", None)
-        p2_tol = getattr(action, "pixel2_tolerance", 30)
-        p2_rad = getattr(action, "pixel2_radius", 5)
-        p2_mode = getattr(action, "pixel2_mode", "rgb_hue")
+        # Check if the last step is Return Home; inherit P2 properties so single change cures whole workflow
+        last_step = self.click_actions[-1] if self.click_actions else None
+        if last_step and "return home" in (last_step.description or "").lower() and last_step.reference_color:
+            p2_x = last_step.x
+            p2_y = last_step.y
+            p2_ref = last_step.reference_color
+            p2_tol = getattr(last_step, "pixel_tolerance", 30)
+            p2_rad = getattr(last_step, "pixel_radius", 5)
+            p2_mode = getattr(last_step, "pixel_mode", "rgb_hue")
+        else:
+            p2_x = getattr(action, "pixel2_x", action.x)
+            p2_y = getattr(action, "pixel2_y", action.y)
+            p2_ref = getattr(action, "pixel2_color", None)
+            p2_tol = getattr(action, "pixel2_tolerance", 30)
+            p2_rad = getattr(action, "pixel2_radius", 5)
+            p2_mode = getattr(action, "pixel2_mode", "rgb_hue")
 
         # Potential Stage 2 troop step (scan forward for first step with check_pixel & reference_color that is not return-home / restart)
         stage2_step = None
@@ -2478,15 +2488,9 @@ class AutoClickerApp:
                             return ("jump", stage2_idx)
 
                     self._log(f"💥 Early Battle End / Loss detected at {elapsed:.1f}s! Return Home button appeared.")
-                    cx, cy = _click_pos(p2_coord[0], p2_coord[1], btn="left")
-                    reload_delay = 5.0
-                    if action_index + 1 < len(self.click_actions):
-                        reload_delay = max(2.0, self.click_actions[action_index + 1].delay_to_next)
-                    self._log(f"🖱 Clicked Return Home at ({cx},{cy}). Waiting {reload_delay:.1f}s for village to load...")
-                    if not _sleep_interruptible(reload_delay):
-                        return ("stop", None)
-                    self._log("🔄 Restarting attack sequence from Step 1!")
-                    return ("restart", 0)
+                    last_idx = len(self.click_actions) - 1
+                    self._log(f"↪ Jumping to final Step #{last_idx + 1} ({self.click_actions[last_idx].description}) to execute Return Home!")
+                    return ("jump", last_idx)
 
             # Fast polling: 50ms
             time.sleep(0.05)
@@ -2508,8 +2512,20 @@ class AutoClickerApp:
         if getattr(action, "pixel_logic", "") == "WATCH" and action.check_pixel:
             return self._perform_watch_mode(action, action_index)
 
+        # ── Step 16 / Return Home Sync: Dynamically inherit from final Return Home step ──
+        if "return home" in (action.description or "").lower() and action_index < len(self.click_actions) - 1:
+            last_step = self.click_actions[-1]
+            if "return home" in (last_step.description or "").lower():
+                action.x = last_step.x
+                action.y = last_step.y
+                action.reference_color = last_step.reference_color
+                action.pixel_tolerance = getattr(last_step, "pixel_tolerance", 30)
+                action.pixel_radius = getattr(last_step, "pixel_radius", 5)
+                action.pixel_mode = getattr(last_step, "pixel_mode", "rgb_hue")
+                action.jump_target = len(self.click_actions)
+
         # ── Stage 2 Win Priority Override (Ignore Return Home on green grass false positive) ──
-        if action.on_success == "restart" and action_index + 1 < len(self.click_actions):
+        if "return home" in (action.description or "").lower() and action_index + 1 < len(self.click_actions):
             next_action = self.click_actions[action_index + 1]
             if next_action.check_pixel and next_action.reference_color:
                 s2_ok, _, _, _ = check_pixel_in_radius(
@@ -2521,7 +2537,7 @@ class AutoClickerApp:
                 if s2_ok:
                     self._log(
                         f"⭐ Stage 2 Troop ({next_action.description}) is visible! "
-                        f"Priority Win: Ignoring Return Home/green grass at ({action.x},{action.y}) "
+                        f"Priority Win: Ignoring Return Home at ({action.x},{action.y}) "
                         f"— Skipping Step #{action_index+1} and proceeding directly to Stage 2!"
                     )
                     return ("next", action_index + 1)
