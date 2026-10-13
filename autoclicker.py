@@ -380,29 +380,44 @@ class CoordinateTracker:
 class PinBadge:
     """Individual floating numbered badge on the screen representing an operation target."""
 
-    def __init__(self, manager, index, action):
+    NORMAL_SIZE = 28
+    SELECTED_SIZE = 34
+    NORMAL_BG = "#0078d4"       # Standard blue
+    SELECTED_BG = "#d50000"     # Vibrant high-visibility red
+    HOVER_BG = "#ff5722"        # Orange hover
+
+    def __init__(self, manager, index, action, is_selected=False):
         self.manager = manager
         self.index = index
         self.action = action
-        self.size = 28
+        self.is_selected = is_selected
+        self.size = self.SELECTED_SIZE if is_selected else self.NORMAL_SIZE
 
         self.win = tk.Toplevel(manager.app.root)
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
-        self.win.attributes("-alpha", 0.85)
+        self.win.attributes("-alpha", 1.0 if is_selected else 0.85)
 
         x = max(0, action.x - self.size // 2)
         y = max(0, action.y - self.size // 2)
         self.win.geometry(f"{self.size}x{self.size}+{x}+{y}")
 
+        bg = self.SELECTED_BG if is_selected else self.NORMAL_BG
+        relief = "solid" if is_selected else "ridge"
+        bd = 3 if is_selected else 2
+        font = ("Arial", 11, "bold") if is_selected else ("Arial", 10, "bold")
+
         self.label = tk.Label(
             self.win, text=str(index + 1),
-            font=("Arial", 10, "bold"),
-            bg="#0078d4", fg="white",
-            relief="ridge", bd=2,
+            font=font,
+            bg=bg, fg="white",
+            relief=relief, bd=bd,
             cursor="fleur"
         )
         self.label.pack(fill="both", expand=True)
+
+        if is_selected:
+            self.win.lift()
 
         self.drag_start_x = 0
         self.drag_start_y = 0
@@ -410,14 +425,58 @@ class PinBadge:
         self.label.bind("<Button-1>", self._on_press)
         self.label.bind("<B1-Motion>", self._on_drag)
         self.label.bind("<ButtonRelease-1>", self._on_release)
-        self.label.bind("<Enter>", lambda e: self.label.config(bg="#ff5722"))
-        self.label.bind("<Leave>", lambda e: self.label.config(bg="#0078d4"))
+        self.label.bind("<Enter>", self._on_enter)
+        self.label.bind("<Leave>", self._on_leave)
+
+    def set_selected(self, selected: bool):
+        if not self.win.winfo_exists():
+            return
+        if self.is_selected == selected:
+            if selected:
+                self.win.lift()
+            return
+
+        self.is_selected = selected
+        self.size = self.SELECTED_SIZE if selected else self.NORMAL_SIZE
+        bg = self.SELECTED_BG if selected else self.NORMAL_BG
+        relief = "solid" if selected else "ridge"
+        bd = 3 if selected else 2
+        font = ("Arial", 11, "bold") if selected else ("Arial", 10, "bold")
+        alpha = 1.0 if selected else 0.85
+
+        self.label.config(
+            bg=bg, fg="white",
+            relief=relief, bd=bd,
+            font=font
+        )
+        try:
+            self.win.attributes("-alpha", alpha)
+        except Exception:
+            pass
+
+        x = max(0, self.action.x - self.size // 2)
+        y = max(0, self.action.y - self.size // 2)
+        self.win.geometry(f"{self.size}x{self.size}+{x}+{y}")
+
+        if selected:
+            self.win.lift()
+
+    def _on_enter(self, event):
+        if not self.is_selected:
+            self.label.config(bg=self.HOVER_BG)
+
+    def _on_leave(self, event):
+        if self.is_selected:
+            self.label.config(bg=self.SELECTED_BG)
+        else:
+            self.label.config(bg=self.NORMAL_BG)
 
     def _on_press(self, event):
         self.drag_start_x = event.x
         self.drag_start_y = event.y
-        self.label.config(bg="#ff5722")
-        # Highlight in treeview
+        # Highlight this pin as selected
+        self.manager.select_pin(self.index)
+        # Highlight and scroll to operation in treeview
         try:
             children = self.manager.app.tree.get_children()
             if self.index < len(children):
@@ -434,7 +493,7 @@ class PinBadge:
         self.win.geometry(f"+{new_x}+{new_y}")
 
     def _on_release(self, event):
-        self.label.config(bg="#0078d4")
+        self.label.config(bg=self.SELECTED_BG if self.is_selected else self.NORMAL_BG)
         center_x = self.win.winfo_x() + self.size // 2
         center_y = self.win.winfo_y() + self.size // 2
         self.action.x = center_x
@@ -449,6 +508,8 @@ class PinBadge:
             y = max(0, self.action.y - self.size // 2)
             self.win.geometry(f"{self.size}x{self.size}+{x}+{y}")
             self.label.config(text=str(self.index + 1))
+            if self.is_selected:
+                self.win.lift()
 
     def destroy(self):
         try:
@@ -464,6 +525,7 @@ class TargetPinManager:
         self.app = app
         self.badges: list[PinBadge] = []
         self.visible = False
+        self.selected_index: int | None = None
 
     def toggle(self):
         if self.visible:
@@ -471,20 +533,34 @@ class TargetPinManager:
         else:
             self.show()
 
+    def select_pin(self, index: int | None):
+        """Highlights the badge at index in red; resets others to blue."""
+        self.selected_index = index
+        if not self.visible:
+            return
+        for badge in self.badges:
+            badge.set_selected(badge.index == index)
+
     def show(self):
         self.hide()  # Clear existing
         if not self.app.click_actions:
             messagebox.showinfo("Pins", "No operations to show. Add some operations first.")
             return
 
+        sel = self.app.tree.selection()
+        selected_idx = self.app.tree.index(sel[0]) if sel else None
+        self.selected_index = selected_idx
+
         for idx, action in enumerate(self.app.click_actions):
-            badge = PinBadge(self, idx, action)
+            is_sel = (selected_idx is not None and idx == selected_idx)
+            badge = PinBadge(self, idx, action, is_selected=is_sel)
             self.badges.append(badge)
 
         self.visible = True
         if hasattr(self.app, "pins_btn"):
             self.app.pins_btn.config(text="🎯 Hide Pins")
-        self.app._log(f"🎯 Showing {len(self.badges)} draggable target pins on screen")
+        hl_msg = f" (Op #{selected_idx + 1} highlighted in RED)" if selected_idx is not None else ""
+        self.app._log(f"🎯 Showing {len(self.badges)} draggable target pins on screen{hl_msg}")
 
     def hide(self):
         for badge in self.badges:
@@ -503,10 +579,14 @@ class TargetPinManager:
             if len(self.badges) != len(self.app.click_actions):
                 self.show()
             else:
+                sel = self.app.tree.selection()
+                selected_idx = self.app.tree.index(sel[0]) if sel else None
+                self.selected_index = selected_idx
                 for idx, badge in enumerate(self.badges):
                     badge.index = idx
                     badge.action = self.app.click_actions[idx]
                     badge.update_position()
+                    badge.set_selected(selected_idx is not None and idx == selected_idx)
 
 
 # ── Main Application ──────────────────────────────────────────────────
@@ -603,6 +683,10 @@ class AutoClickerApp:
         # Row highlighting tags
         self.tree.tag_configure("running", background="#b3ffb3")
         self.tree.tag_configure("normal", background="white")
+
+        # Treeview selection event -> updates pin red highlight
+        self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
+        self.tree.bind("<Double-1>", lambda e: self._edit_selected())
 
         # ── Action Buttons ──
         btn_frame = ttk.Frame(self.root, padding=3)
@@ -746,7 +830,20 @@ class AutoClickerApp:
     #  TREE VIEW
     # ═══════════════════════════════════════════════════════════════════
 
+    def _on_tree_select(self, event=None):
+        sel = self.tree.selection()
+        if not sel:
+            if hasattr(self, "pin_manager") and self.pin_manager.visible:
+                self.pin_manager.select_pin(None)
+            return
+        idx = self.tree.index(sel[0])
+        if hasattr(self, "pin_manager") and self.pin_manager.visible:
+            self.pin_manager.select_pin(idx)
+
     def _refresh_tree(self, sync_pins=True):
+        sel = self.tree.selection()
+        selected_idx = self.tree.index(sel[0]) if sel else None
+
         self.tree.delete(*self.tree.get_children())
         for i, a in enumerate(self.click_actions):
             checks = []
@@ -800,6 +897,12 @@ class AutoClickerApp:
                 a.randomize_pos, f"{a.randomize_time:.1f}",
                 a.repeat, checks_str
             ), tags=(tag,))
+
+        # Restore tree selection
+        if selected_idx is not None:
+            children = self.tree.get_children()
+            if selected_idx < len(children):
+                self.tree.selection_set(children[selected_idx])
 
         if sync_pins and hasattr(self, "pin_manager") and self.pin_manager.visible:
             self.pin_manager.update_positions()
