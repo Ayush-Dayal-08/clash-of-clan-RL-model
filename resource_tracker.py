@@ -314,23 +314,52 @@ def read_resource_numbers(crop_img: np.ndarray) -> tuple:
         boxes = []
         for i in range(1, num_labels):
             bx, by, bw, bh, area = stats[i]
-            # Ignore icons on the far right (Gold cart / Elixir drop)
-            if bx > sw * 0.81:
+            # Ignore border-touching artifacts (such as left pill rim edge)
+            if bx <= 4 or bx + bw >= sw - 3:
                 continue
-            # Filter noise and large background banners
-            if bh >= 9 and bh <= 35 and bw >= 2 and bw <= 28 and area >= 12:
+            # Ignore right icons if far out
+            if bx > sw * 0.88:
+                continue
+            # Filter noise, large background banners, and oversized icon pieces
+            if bh >= 8 and bh <= 35 and bw >= 2 and bw <= 25 and area >= 12 and area <= 280:
                 if bw / float(bh) <= 1.4:
                     boxes.append((bx, by, bw, bh))
 
         if not boxes:
             return None, ""
 
+        # Filter out height outliers based on median height
+        med_h = np.median([b[3] for b in boxes])
+        boxes = [b for b in boxes if 0.65 * med_h <= b[3] <= 1.35 * med_h]
+        if not boxes:
+            return None, ""
+
         # Sort strictly left to right
         boxes.sort(key=lambda b: b[0])
 
+        # Cluster boxes by horizontal proximity (digits in a number have max gap <= 24px)
+        clusters = []
+        curr_cluster = [boxes[0]]
+        for b in boxes[1:]:
+            last_b = curr_cluster[-1]
+            gap = b[0] - (last_b[0] + last_b[2])
+            if gap <= 24:
+                curr_cluster.append(b)
+            else:
+                clusters.append(curr_cluster)
+                curr_cluster = [b]
+        clusters.append(curr_cluster)
+
+        # Select the main digit cluster (the actual resource number)
+        main_cluster = max(clusters, key=len)
+
+        # Baseline Y consistency check: all digits in a line share the same Y baseline
+        med_y = np.median([b[1] for b in main_cluster])
+        main_cluster = [b for b in main_cluster if abs(b[1] - med_y) <= 5]
+
         # Merge overlapping/fragmented components
         merged = []
-        for b in boxes:
+        for b in main_cluster:
             if not merged:
                 merged.append(b)
             else:
@@ -405,11 +434,11 @@ class BlueStacksResourceReader:
 
     def __init__(self):
         # Default relative ROI within BlueStacks window:
-        # X: 72% -> 98% (top right), Y: 3% -> 19%
-        self.rel_x = 0.720
-        self.rel_y = 0.035
-        self.rel_w = 0.250
-        self.rel_h = 0.150
+        # X: 73.5% -> 98% (top right), Y: 3.8% -> 16.8% (Gold & Elixir bars only, excludes Gems)
+        self.rel_x = 0.735
+        self.rel_y = 0.038
+        self.rel_w = 0.245
+        self.rel_h = 0.130
 
     def capture_roi(self, win_rect: dict) -> np.ndarray:
         """
