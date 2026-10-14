@@ -1027,7 +1027,7 @@ class AutoClickerApp:
         act_frame.grid(row=2, column=1, sticky="w", pady=4)
         type_var = tk.StringVar(value=action.click_type)
         type_combo = ttk.Combobox(
-            act_frame, textvariable=type_var, values=["left", "right", "double", "drag", "zoom_out", "none"],
+            act_frame, textvariable=type_var, values=["left", "right", "double", "drag", "zoom_out", "read_loot", "none"],
             state="readonly", width=11
         )
         type_combo.pack(side="left")
@@ -2507,6 +2507,56 @@ class AutoClickerApp:
         }
         return self.resource_reader.read(win_rect_dict)
 
+    def _wait_and_update_loot(self, iteration=1, max_wait_sec=12.0, reason="loop_restart"):
+        """
+        Polls the BlueStacks screen waiting for cloud transition animation to clear
+        and resource bars to become visible with valid digits.
+        """
+        if not hasattr(self, "auto_track_loot_var") or not self.auto_track_loot_var.get():
+            return False
+
+        if not hasattr(self, "loot_tracker") or not self.loot_tracker.is_active:
+            return False
+
+        start_poll = time.time()
+        self._log(f"⏳ Waiting for Home Village & clouds to clear (Run {iteration})...")
+        cloud_logged = False
+        last_err = ""
+
+        while (time.time() - start_poll) < max_wait_sec:
+            if self.stop_event.is_set():
+                return False
+
+            res = self._read_resources_safe()
+            if res.get("success"):
+                g = res["gold"]
+                e = res["elixir"]
+                # Must be valid non-trivial numbers
+                if g is not None and e is not None and (g > 500 or e > 500):
+                    self.loot_tracker.update_resources(g, e, increment_run=(iteration > 1))
+                    m = self.loot_tracker.get_metrics()
+                    self._log(
+                        f"📊 Live Loot Update [Run {iteration}]: 🪙 Gold={g:,} (+{m['gold_gained']:,}), "
+                        f"🧪 Elixir={e:,} (+{m['elixir_gained']:,}) | ⚡ Speed: {m['total_rate_hr']:,.0f}/hr"
+                    )
+                    return True
+
+            if res.get("is_clouds") and not cloud_logged:
+                self._log("☁️ Cloud animation active — waiting for Home Village to load...")
+                cloud_logged = True
+
+            last_err = res.get("error", "Waiting for resource bars...")
+
+            # Interruptible 0.5s poll
+            t_end = time.time() + 0.5
+            while time.time() < t_end:
+                if self.stop_event.is_set():
+                    return False
+                time.sleep(0.05)
+
+        self._log(f"⚠️ Loot scan timeout ({max_wait_sec:.0f}s): {last_err}")
+        return False
+
     def _check_and_update_loot(self, iteration=1, is_final=False):
         """Captures and updates live loot metrics."""
         try:
@@ -3021,6 +3071,33 @@ class AutoClickerApp:
                 return ("stop", None)
             return ("next", action_index + 1)
 
+        # ── Read / Track Loot Action (pure scan, no click) ──
+        if action.click_type in ("read_loot", "track_loot"):
+            desc = action.description or "Read / Track Loot"
+            self._log(f"📊 [{action_index+1}] {desc} — Scanning resources...")
+            self._wait_and_update_loot(iteration=self.loot_tracker.runs_completed + 1, max_wait_sec=10.0)
+            delay = max(0.1, action.delay_to_next)
+            el = 0.0
+            while el < delay:
+                if self.stop_event.is_set():
+                    return ("stop", None)
+                if not self.pause_event.is_set():
+                    time.sleep(0.1)
+                    continue
+                chunk = min(0.05, delay - el)
+                time.sleep(chunk)
+                el += chunk
+
+            succ = getattr(action, "on_success", SUCCESS_NEXT)
+            if succ == SUCCESS_JUMP:
+                target = max(1, getattr(action, "jump_target", 1))
+                return ("jump", target - 1)
+            elif succ == SUCCESS_RESTART:
+                return ("restart", 0)
+            elif succ == SUCCESS_STOP:
+                return ("stop", None)
+            return ("next", action_index + 1)
+
         # ── Camera Drag / Pan Action ──
         if action.click_type == "drag":
             if action.check_focus and not check_bluestacks_focus():
@@ -3187,6 +3264,26 @@ class AutoClickerApp:
                 time.sleep(chunk)
                 elapsed += chunk
 
+        # ── Check Cart Collection / Mid-loop Resource Changes ──
+        if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get() and hasattr(self, "loot_tracker") and self.loot_tracker.is_active:
+            desc_lower = (action.description or "").lower()
+            if any(k in desc_lower for k in ("collect", "cancel", "cart", "attack")):
+                try:
+                    res = self._read_resources_safe()
+                    if res.get("success"):
+                        g, e = res["gold"], res["elixir"]
+                        cg = self.loot_tracker.current_gold or 0
+                        ce = self.loot_tracker.current_elixir or 0
+                        if (g is not None and g > cg) or (e is not None and e > ce):
+                            self.loot_tracker.update_resources(g, e, increment_run=False)
+                            m = self.loot_tracker.get_metrics()
+                            self._log(
+                                f"🛒 Cart Loot Updated: 🪙 Gold={g:,} (+{m['gold_gained']:,}), "
+                                f"🧪 Elixir={e:,} (+{m['elixir_gained']:,}) | ⚡ Speed: {m['total_rate_hr']:,.0f}/hr"
+                            )
+                except Exception:
+                    pass
+
         # ── Workflow routing on successful click ──
         succ = getattr(action, "on_success", SUCCESS_NEXT)
         if succ == SUCCESS_JUMP:
@@ -3195,9 +3292,6 @@ class AutoClickerApp:
             return ("jump", target - 1)
         elif succ == SUCCESS_RESTART:
             self._log("🔄 Condition met & clicked — Restarting loop from Step 1")
-            if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
-                time.sleep(1.0)
-                self._check_and_update_loot(self.loot_tracker.runs_completed + 1)
             return ("restart", 0)
         elif succ == SUCCESS_STOP:
             self._log("⏹ Condition met & clicked — Stopping sequence")
@@ -3247,6 +3341,10 @@ class AutoClickerApp:
                     total_min = duration_sec / 60
                     self._log(f"── Loop {iteration} ({elapsed_min:.1f}/{total_min:.0f} min) ──")
 
+                # If returning to home village on subsequent loops, wait for clouds to clear & update loot
+                if iteration > 1 and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+                    self._wait_and_update_loot(iteration=iteration, max_wait_sec=12.0)
+
                 idx = 0
                 n_actions = len(self.click_actions)
                 while idx < n_actions:
@@ -3262,8 +3360,16 @@ class AutoClickerApp:
                     if outcome == "stop" or self.stop_event.is_set():
                         break
                     elif outcome == "restart":
+                        # Match ended & Return Home clicked: wait for clouds to clear & update loot
+                        if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+                            self._wait_and_update_loot(iteration=iteration + 1, max_wait_sec=12.0)
+                        iteration += 1
                         idx = 0
                     elif outcome == "jump":
+                        # If jumping back to step 1 (home village), also wait for clouds & update loot
+                        if next_target == 0 and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+                            self._wait_and_update_loot(iteration=iteration + 1, max_wait_sec=12.0)
+                            iteration += 1
                         idx = max(0, min(next_target, n_actions - 1))
                     else:  # "next"
                         idx += 1

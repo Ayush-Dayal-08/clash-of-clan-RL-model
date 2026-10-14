@@ -301,6 +301,18 @@ def read_resource_numbers(crop_img: np.ndarray) -> tuple:
     _, thresh = cv2.threshold(gray, 215, 255, cv2.THRESH_BINARY)
     h, w = thresh.shape
 
+    # ── Cloud and Loading Screen Detection ──
+    # Normal Clash of Clans resource bar crop is dark pill background with 4-15% white pixels.
+    # Cloud transitions cover the screen with massive white cloud sweeps (25%-90% white).
+    white_pct = float(np.mean(gray > 215) * 100)
+    meta = {"white_pct": white_pct, "is_clouds": False, "is_blank": False}
+    if white_pct > 25.0:
+        meta["is_clouds"] = True
+        return None, None, "", "", meta
+    if white_pct < 1.0:
+        meta["is_blank"] = True
+        return None, None, "", "", meta
+
     # Split into Gold (top ~50%) and Elixir (bottom ~50%)
     split_y = int(h * 0.50)
     gold_slice = thresh[0:split_y, :]
@@ -410,9 +422,18 @@ def read_resource_numbers(crop_img: np.ndarray) -> tuple:
                     best_iou = iou
                     best_d = d
 
+            # Reject noise specks or clouds that don't match Supercell font
+            if best_iou < 0.30:
+                return None, ""
+
             digits.append(best_d)
 
         digit_str = "".join(digits)
+        # In Builder Base, resources are at least 3 digits (e.g. 500, 10,000, 718,938).
+        # Cloud or noise fragments typically have only 1 or 2 stray characters.
+        if len(digit_str) < 3:
+            return None, ""
+
         try:
             val = int(digit_str) if digit_str else None
         except ValueError:
@@ -422,7 +443,7 @@ def read_resource_numbers(crop_img: np.ndarray) -> tuple:
     gold_val, gold_str = _parse_slice(gold_slice)
     elixir_val, elixir_str = _parse_slice(elixir_slice)
 
-    return gold_val, elixir_val, gold_str, elixir_str
+    return gold_val, elixir_val, gold_str, elixir_str, meta
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -472,11 +493,22 @@ class BlueStacksResourceReader:
                 "raw_gold": "",
                 "raw_elixir": "",
                 "crop": None,
+                "is_clouds": False,
+                "is_blank": True,
                 "error": "Failed to capture window ROI"
             }
 
-        gold, elixir, g_str, e_str = read_resource_numbers(crop)
+        gold, elixir, g_str, e_str, meta = read_resource_numbers(crop)
         success = (gold is not None) and (elixir is not None)
+
+        err_msg = ""
+        if not success:
+            if meta.get("is_clouds"):
+                err_msg = "Cloud transition in progress (screen obscured)"
+            elif meta.get("is_blank"):
+                err_msg = "Black or blank screen"
+            else:
+                err_msg = "Could not detect complete resource numbers"
 
         return {
             "success": success,
@@ -485,6 +517,9 @@ class BlueStacksResourceReader:
             "raw_gold": g_str,
             "raw_elixir": e_str,
             "crop": crop,
+            "is_clouds": meta.get("is_clouds", False),
+            "is_blank": meta.get("is_blank", False),
+            "error": err_msg,
             "timestamp": time.time(),
         }
 
@@ -584,6 +619,13 @@ class LootSessionTracker:
     def update_resources(self, gold: int, elixir: int, increment_run=False):
         """Update current resource numbers read from screen."""
         if gold is None and elixir is None:
+            return
+
+        # Sanity check: prevent cloud noise or glitch from corrupting realistic numbers.
+        # If we already have a baseline, reject impossible plunge (< 1000 while baseline is > 10000)
+        if self.start_gold is not None and gold is not None and self.start_gold > 10000 and gold < 1000:
+            return
+        if self.start_elixir is not None and elixir is not None and self.start_elixir > 10000 and elixir < 1000:
             return
 
         # If starting values were not yet recorded, set them now
