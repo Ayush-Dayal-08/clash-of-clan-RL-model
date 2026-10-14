@@ -6,11 +6,11 @@ farming metrics (Loot Collected, Time Elapsed, Loot Speed / Hourly Rate, Runs).
 
 Features:
 - Always-On-Top (PiP overlay)
-- Draggable header
-- Optimized compact footprint (~290x140px, non-congested)
-- Full Mode & Ultra-Compact Mini Bar Mode (260x28px)
+- Draggable custom header
+- Clean unclipped layout (305x175px) with comfortable breathing room
 - Live digital timer & animated loot rates
 - Modern dark-mode aesthetic (slate background, gold & elixir accents)
+- One-click close button (no confusing minimize glitches)
 """
 
 import tkinter as tk
@@ -39,7 +39,6 @@ class FloatingLootHUD:
         self.on_close_callback = on_close_callback
 
         self.window: Optional[tk.Toplevel] = None
-        self.is_mini = False
         self.drag_start_x = 0
         self.drag_start_y = 0
 
@@ -68,11 +67,11 @@ class FloatingLootHUD:
         self.window.wm_attributes("-alpha", 0.94)  # 94% sleek opacity
         self.window.config(bg=self.BG_MAIN)
 
-        # Compact optimized size and top-right positioning
+        # Comfortable unclipped size (305x175) and top-right positioning
         screen_w = self.window.winfo_screenwidth()
-        start_x = max(20, screen_w - 320)
+        start_x = max(20, screen_w - 335)
         start_y = 60
-        self.window.geometry(f"290x140+{start_x}+{start_y}")
+        self.window.geometry(f"305x175+{start_x}+{start_y}")
 
         self._build_ui()
         self._bind_drag(self.header_frame)
@@ -104,44 +103,34 @@ class FloatingLootHUD:
         self.main_container = tk.Frame(self.border_frame, bg=self.BG_MAIN)
         self.main_container.pack(fill="both", expand=True, padx=1, pady=1)
 
-        # ── Compact Header (22px) ──
-        self.header_frame = tk.Frame(self.main_container, bg=self.BG_HEADER, height=22)
+        # ── Sleek Drag Header (24px) ──
+        self.header_frame = tk.Frame(self.main_container, bg=self.BG_HEADER, height=24)
         self.header_frame.pack(fill="x", side="top")
         self.header_frame.pack_propagate(False)
 
         self.title_label = tk.Label(
-            self.header_frame, text="📊 Loot Tracker",
+            self.header_frame, text="📊 BlueStacks Loot Tracker",
             font=("Segoe UI", 8, "bold"), fg=self.FG_TITLE, bg=self.BG_HEADER, cursor="fleur"
         )
-        self.title_label.pack(side="left", padx=6)
+        self.title_label.pack(side="left", padx=8)
 
         # Close button
         btn_close = tk.Label(
             self.header_frame, text="✕", font=("Segoe UI", 8, "bold"),
-            fg=self.FG_MUTED, bg=self.BG_HEADER, cursor="hand2", padx=6
+            fg=self.FG_MUTED, bg=self.BG_HEADER, cursor="hand2", padx=8
         )
         btn_close.pack(side="right")
         btn_close.bind("<Button-1>", lambda e: self.close())
         btn_close.bind("<Enter>", lambda e: btn_close.config(fg="#ff5555"))
         btn_close.bind("<Leave>", lambda e: btn_close.config(fg=self.FG_MUTED))
 
-        # Mini toggle button
-        self.btn_mini = tk.Label(
-            self.header_frame, text="🗕", font=("Segoe UI", 9),
-            fg=self.FG_MUTED, bg=self.BG_HEADER, cursor="hand2", padx=5
-        )
-        self.btn_mini.pack(side="right")
-        self.btn_mini.bind("<Button-1>", lambda e: self.toggle_mini_mode())
-        self.btn_mini.bind("<Enter>", lambda e: self.btn_mini.config(fg=self.FG_TITLE))
-        self.btn_mini.bind("<Leave>", lambda e: self.btn_mini.config(fg=self.FG_MUTED))
-
         # ── Full View Container ──
-        self.full_view = tk.Frame(self.main_container, bg=self.BG_MAIN, padx=6, pady=4)
+        self.full_view = tk.Frame(self.main_container, bg=self.BG_MAIN, padx=8, pady=6)
         self.full_view.pack(fill="both", expand=True)
 
         # Subhead: Timer & Attacks
         subhead = tk.Frame(self.full_view, bg=self.BG_MAIN)
-        subhead.pack(fill="x", pady=(0, 3))
+        subhead.pack(fill="x", pady=(0, 4))
 
         self.lbl_timer = tk.Label(
             subhead, text="⏱ 00h 00m 00s", font=("Consolas", 9, "bold"),
@@ -157,11 +146,11 @@ class FloatingLootHUD:
 
         # ── Cards Row (Gold & Elixir) ──
         cards_frame = tk.Frame(self.full_view, bg=self.BG_MAIN)
-        cards_frame.pack(fill="x", pady=(0, 4))
+        cards_frame.pack(fill="x", pady=(0, 6))
 
         # Gold Card
-        gold_card = tk.Frame(cards_frame, bg=self.BG_CARD, bd=1, relief="flat", padx=5, pady=4)
-        gold_card.pack(side="left", fill="both", expand=True, padx=(0, 2))
+        gold_card = tk.Frame(cards_frame, bg=self.BG_CARD, bd=1, relief="flat", padx=6, pady=5)
+        gold_card.pack(side="left", fill="both", expand=True, padx=(0, 3))
 
         # Gold Header + Amount
         g_top = tk.Frame(gold_card, bg=self.BG_CARD)
@@ -193,8 +182,8 @@ class FloatingLootHUD:
         self.lbl_gold_rate.pack(side="left", padx=(2, 0))
 
         # Elixir Card
-        elixir_card = tk.Frame(cards_frame, bg=self.BG_CARD, bd=1, relief="flat", padx=5, pady=4)
-        elixir_card.pack(side="left", fill="both", expand=True, padx=(2, 0))
+        elixir_card = tk.Frame(cards_frame, bg=self.BG_CARD, bd=1, relief="flat", padx=6, pady=5)
+        elixir_card.pack(side="left", fill="both", expand=True, padx=(3, 0))
 
         # Elixir Header + Amount
         e_top = tk.Frame(elixir_card, bg=self.BG_CARD)
@@ -225,8 +214,8 @@ class FloatingLootHUD:
         )
         self.lbl_elixir_rate.pack(side="left", padx=(2, 0))
 
-        # ── Compact Speed Banner (20px) ──
-        speed_banner = tk.Frame(self.full_view, bg="#18202d", padx=4, pady=2)
+        # ── Speed Banner (Properly Padded) ──
+        speed_banner = tk.Frame(self.full_view, bg="#18202d", padx=6, pady=4)
         speed_banner.pack(fill="x")
 
         self.lbl_total_speed = tk.Label(
@@ -234,34 +223,6 @@ class FloatingLootHUD:
             font=("Segoe UI", 8, "bold"), fg=self.FG_SPEED, bg="#18202d"
         )
         self.lbl_total_speed.pack(anchor="center")
-
-        # ── Mini View Container (Ultra-Compact Single Strip) ──
-        self.mini_view = tk.Frame(self.main_container, bg=self.BG_MAIN, padx=6, pady=2)
-        self.lbl_mini_summary = tk.Label(
-            self.mini_view,
-            text="⏱ 00:00 | 🪙 +0 | 🧪 +0 | ⚡ 0/h",
-            font=("Segoe UI", 8, "bold"), fg=self.FG_TITLE, bg=self.BG_MAIN
-        )
-        self.lbl_mini_summary.pack(side="left")
-        self._bind_drag(self.lbl_mini_summary)
-
-    def toggle_mini_mode(self):
-        """Toggle between full optimized view and compact 1-line strip."""
-        self.is_mini = not self.is_mini
-        if self.is_mini:
-            self.full_view.pack_forget()
-            self.mini_view.pack(fill="both", expand=True)
-            self.btn_mini.config(text="🗖")
-            curr_x = self.window.winfo_x()
-            curr_y = self.window.winfo_y()
-            self.window.geometry(f"260x28+{curr_x}+{curr_y}")
-        else:
-            self.mini_view.pack_forget()
-            self.full_view.pack(fill="both", expand=True)
-            self.btn_mini.config(text="🗕")
-            curr_x = self.window.winfo_x()
-            curr_y = self.window.winfo_y()
-            self.window.geometry(f"290x140+{curr_x}+{curr_y}")
 
     def update_data(self, metrics: dict):
         """Update HUD UI with latest data from tracker."""
@@ -295,16 +256,6 @@ class FloatingLootHUD:
                 # Total speed
                 tot_rate = metrics.get("total_rate_hr", 0.0)
                 self.lbl_total_speed.config(text=f"⚡ Farm Speed: {tot_rate:,.0f} Loot / hr")
-
-                # Mini view string
-                # Short format: 01:18 | 🪙 +140k | 🧪 +220k | ⚡ 480k/h
-                short_time = ":".join(elapsed_str.split()[0:2]).replace("h", ":").replace("m", "")
-                compact_g = format_loot_compact(g_gain)
-                compact_e = format_loot_compact(e_gain)
-                compact_speed = format_loot_compact(int(tot_rate)) + "/h"
-                self.lbl_mini_summary.config(
-                    text=f"⏱ {short_time} | 🪙 {compact_g} | 🧪 {compact_e} | ⚡ {compact_speed}"
-                )
             except Exception:
                 pass
 
