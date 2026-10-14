@@ -41,6 +41,8 @@ from anomaly_detector import (
     move_window_to, get_bluestacks_rect,
     sample_patch_dominant_color, check_pixel_in_radius, color_name_hint, rgb_to_hsv
 )
+from resource_tracker import BlueStacksResourceReader, LootSessionTracker
+from floating_hud import FloatingLootHUD
 
 # ── Data Model ─────────────────────────────────────────────────────────
 
@@ -595,7 +597,7 @@ class AutoClickerApp:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title("🎮 BlueStacks Auto-Clicker")
-        self.root.geometry("900x780")
+        self.root.geometry("930x860")
         self.root.resizable(True, True)
         self.root.configure(bg="#f0f0f0")
 
@@ -611,6 +613,12 @@ class AutoClickerApp:
         self.pin_manager = TargetPinManager(self)
         self.baseline_window_rect = None
 
+        # Loot Tracking & Analytics
+        self.resource_reader = BlueStacksResourceReader()
+        self.loot_tracker = LootSessionTracker()
+        self.floating_hud = None
+        self.auto_track_loot_var = tk.BooleanVar(value=True)
+
         # Settings
         self.human_mode = True
         self.movement_speed = 1.0
@@ -620,6 +628,7 @@ class AutoClickerApp:
         self.beep_enabled = True
 
         self._build_ui()
+        self._schedule_loot_ui_ticker()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # ═══════════════════════════════════════════════════════════════════
@@ -648,6 +657,11 @@ class AutoClickerApp:
         ttk.Button(
             status_frame, text="🪟 Window Align", command=self._open_window_align_dialog
         ).pack(side="right", padx=3)
+
+        self.hud_btn = ttk.Button(
+            status_frame, text="📊 PiP HUD", command=self._toggle_floating_hud
+        )
+        self.hud_btn.pack(side="right", padx=3)
 
         self.pins_btn = ttk.Button(
             status_frame, text="🎯 Show Pins", command=self._toggle_pins
@@ -798,6 +812,9 @@ class AutoClickerApp:
         ttk.Checkbutton(
             settings_frame, text="🔊 Beep alerts", variable=self.beep_var
         ).pack(side="left", padx=(15, 5))
+
+        # ── Live Loot & Farm Analytics Panel ──
+        self._build_loot_analytics_panel()
 
         # ── Log ──
         log_frame = ttk.LabelFrame(self.root, text="Activity Log", padding=3)
@@ -2288,6 +2305,331 @@ class AutoClickerApp:
         ttk.Button(frame, text="Cancel / Keep As-Is", command=dlg.destroy).pack(fill="x", pady=(10, 0))
 
     # ═══════════════════════════════════════════════════════════════════
+    #  LIVE LOOT & FARM ANALYTICS (PiP HUD & EMBEDDED DASHBOARD)
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _build_loot_analytics_panel(self):
+        """Builds the embedded Live Loot & Farm Analytics dashboard panel."""
+        self.loot_panel = ttk.LabelFrame(
+            self.root, text="📊 Live Loot & Farm Analytics", padding=6
+        )
+        self.loot_panel.pack(fill="x", padx=5, pady=(2, 4))
+
+        # ── 3 Main Metric Cards ──
+        cards_frame = ttk.Frame(self.loot_panel)
+        cards_frame.pack(fill="x", expand=True)
+
+        # Card 1: Gold
+        gold_box = tk.LabelFrame(
+            cards_frame, text="🪙 Gold Tracker", font=("Segoe UI", 9, "bold"),
+            bg="#25241e", fg="#ffd700", bd=1, padx=8, pady=4
+        )
+        gold_box.pack(side="left", fill="both", expand=True, padx=(0, 4))
+
+        self.lbl_panel_gold_gain = tk.Label(
+            gold_box, text="+0 Gold", font=("Consolas", 13, "bold"),
+            bg="#25241e", fg="#3fb950"
+        )
+        self.lbl_panel_gold_gain.pack(anchor="w")
+
+        self.lbl_panel_gold_details = tk.Label(
+            gold_box, text="Start: --  |  Current: --", font=("Segoe UI", 8),
+            bg="#25241e", fg="#cccccc"
+        )
+        self.lbl_panel_gold_details.pack(anchor="w")
+
+        self.lbl_panel_gold_rate = tk.Label(
+            gold_box, text="⚡ Speed: 0 Gold/hr", font=("Segoe UI", 8, "bold"),
+            bg="#25241e", fg="#ffd700"
+        )
+        self.lbl_panel_gold_rate.pack(anchor="w")
+
+        # Card 2: Elixir
+        elixir_box = tk.LabelFrame(
+            cards_frame, text="🧪 Elixir Tracker", font=("Segoe UI", 9, "bold"),
+            bg="#251e2b", fg="#e040fb", bd=1, padx=8, pady=4
+        )
+        elixir_box.pack(side="left", fill="both", expand=True, padx=4)
+
+        self.lbl_panel_elixir_gain = tk.Label(
+            elixir_box, text="+0 Elixir", font=("Consolas", 13, "bold"),
+            bg="#251e2b", fg="#e040fb"
+        )
+        self.lbl_panel_elixir_gain.pack(anchor="w")
+
+        self.lbl_panel_elixir_details = tk.Label(
+            elixir_box, text="Start: --  |  Current: --", font=("Segoe UI", 8),
+            bg="#251e2b", fg="#cccccc"
+        )
+        self.lbl_panel_elixir_details.pack(anchor="w")
+
+        self.lbl_panel_elixir_rate = tk.Label(
+            elixir_box, text="⚡ Speed: 0 Elixir/hr", font=("Segoe UI", 8, "bold"),
+            bg="#251e2b", fg="#e040fb"
+        )
+        self.lbl_panel_elixir_rate.pack(anchor="w")
+
+        # Card 3: Session & Speed
+        sess_box = tk.LabelFrame(
+            cards_frame, text="⚡ Total Farm Speed", font=("Segoe UI", 9, "bold"),
+            bg="#18232c", fg="#00e5ff", bd=1, padx=8, pady=4
+        )
+        sess_box.pack(side="left", fill="both", expand=True, padx=(4, 0))
+
+        self.lbl_panel_total_speed = tk.Label(
+            sess_box, text="0 Loot / hr", font=("Consolas", 13, "bold"),
+            bg="#18232c", fg="#00e5ff"
+        )
+        self.lbl_panel_total_speed.pack(anchor="w")
+
+        self.lbl_panel_time_runs = tk.Label(
+            sess_box, text="⏱ Time: 00h 00m 00s  •  🔁 0 Attacks", font=("Segoe UI", 8),
+            bg="#18232c", fg="#cccccc"
+        )
+        self.lbl_panel_time_runs.pack(anchor="w")
+
+        self.lbl_panel_total_gain = tk.Label(
+            sess_box, text="Total Gained: +0 Loot", font=("Segoe UI", 8, "bold"),
+            bg="#18232c", fg="#58a6ff"
+        )
+        self.lbl_panel_total_gain.pack(anchor="w")
+
+        # ── Action Buttons Row ──
+        actions_row = ttk.Frame(self.loot_panel)
+        actions_row.pack(fill="x", pady=(5, 0))
+
+        ttk.Button(
+            actions_row, text="📊 Floating HUD (PiP)", command=self._toggle_floating_hud
+        ).pack(side="left", padx=2)
+
+        ttk.Button(
+            actions_row, text="🔍 Test Read Screen", command=self._test_read_resources_now
+        ).pack(side="left", padx=2)
+
+        ttk.Button(
+            actions_row, text="⚙️ Calibrate Area", command=self._open_resource_calibration_dialog
+        ).pack(side="left", padx=2)
+
+        ttk.Button(
+            actions_row, text="🔄 Reset Stats", command=self._reset_loot_stats
+        ).pack(side="left", padx=2)
+
+        ttk.Checkbutton(
+            actions_row, text="Auto-track each attack/loop", variable=self.auto_track_loot_var
+        ).pack(side="right", padx=5)
+
+    def _schedule_loot_ui_ticker(self):
+        """Periodic 1-second GUI ticker for smooth live updates."""
+        try:
+            if hasattr(self, "loot_tracker"):
+                m = self.loot_tracker.get_metrics()
+                self._update_embedded_loot_ui(m)
+                if self.floating_hud:
+                    self.floating_hud.update_data(m)
+        except Exception:
+            pass
+        finally:
+            self.root.after(1000, self._schedule_loot_ui_ticker)
+
+    def _update_embedded_loot_ui(self, m: dict):
+        """Updates labels in the embedded analytics panel."""
+        try:
+            g_curr = m.get("current_gold")
+            g_start = m.get("start_gold")
+            g_gain = m.get("gold_gained", 0)
+            g_rate = m.get("gold_rate_hr", 0.0)
+
+            self.lbl_panel_gold_gain.config(text=f"+{g_gain:,} Gold")
+            self.lbl_panel_gold_details.config(
+                text=f"Start: {g_start:,}  |  Current: {g_curr:,}" if (g_start is not None and g_curr is not None) else "Start: --  |  Current: --"
+            )
+            self.lbl_panel_gold_rate.config(text=f"⚡ Speed: {g_rate:,.0f} Gold/hr")
+
+            e_curr = m.get("current_elixir")
+            e_start = m.get("start_elixir")
+            e_gain = m.get("elixir_gained", 0)
+            e_rate = m.get("elixir_rate_hr", 0.0)
+
+            self.lbl_panel_elixir_gain.config(text=f"+{e_gain:,} Elixir")
+            self.lbl_panel_elixir_details.config(
+                text=f"Start: {e_start:,}  |  Current: {e_curr:,}" if (e_start is not None and e_curr is not None) else "Start: --  |  Current: --"
+            )
+            self.lbl_panel_elixir_rate.config(text=f"⚡ Speed: {e_rate:,.0f} Elixir/hr")
+
+            tot_rate = m.get("total_rate_hr", 0.0)
+            tot_gain = m.get("total_gained", 0)
+            elapsed_str = m.get("elapsed_str", "00h 00m 00s")
+            runs = m.get("runs_completed", 0)
+
+            self.lbl_panel_total_speed.config(text=f"{tot_rate:,.0f} Loot / hr")
+            self.lbl_panel_time_runs.config(text=f"⏱ Time: {elapsed_str}  •  🔁 {runs} Attacks")
+            self.lbl_panel_total_gain.config(text=f"Total Gained: +{tot_gain:,} Loot")
+        except Exception:
+            pass
+
+    def _toggle_floating_hud(self):
+        """Toggles the Floating PiP Loot HUD."""
+        if self.floating_hud is None:
+            self.floating_hud = FloatingLootHUD(
+                self.root, self.loot_tracker, on_close_callback=self._on_floating_hud_closed
+            )
+            self.hud_btn.config(text="📊 PiP HUD (Active)")
+            self._log("📊 Floating Loot HUD opened (PiP mode)")
+        else:
+            self.floating_hud.close()
+            self.floating_hud = None
+            self.hud_btn.config(text="📊 PiP HUD")
+            self._log("📊 Floating Loot HUD closed")
+
+    def _on_floating_hud_closed(self):
+        self.floating_hud = None
+        self.hud_btn.config(text="📊 PiP HUD")
+
+    def _read_resources_safe(self) -> dict:
+        """Attempts to capture and read Gold and Elixir from BlueStacks window."""
+        curr_rect = get_bluestacks_rect()
+        if not curr_rect:
+            if self.baseline_window_rect:
+                curr_rect = (
+                    self.baseline_window_rect["x"],
+                    self.baseline_window_rect["y"],
+                    self.baseline_window_rect["w"],
+                    self.baseline_window_rect["h"],
+                )
+        if not curr_rect:
+            return {"success": False, "error": "BlueStacks window not found"}
+
+        win_rect_dict = {
+            "x": curr_rect[0],
+            "y": curr_rect[1],
+            "w": curr_rect[2],
+            "h": curr_rect[3],
+        }
+        return self.resource_reader.read(win_rect_dict)
+
+    def _check_and_update_loot(self, iteration=1, is_final=False):
+        """Captures and updates live loot metrics."""
+        try:
+            res = self._read_resources_safe()
+            if res.get("success"):
+                g = res["gold"]
+                e = res["elixir"]
+                self.loot_tracker.update_resources(g, e, increment_run=(iteration > 1 or is_final))
+                m = self.loot_tracker.get_metrics()
+                self._log(
+                    f"📊 Loot Update [Run {iteration}]: Gold={g:,} (+{m['gold_gained']:,}), "
+                    f"Elixir={e:,} (+{m['elixir_gained']:,}) | Speed: {m['total_rate_hr']:,.0f}/hr"
+                )
+        except Exception as ex:
+            self._log(f"⚠️ Loot check error: {ex}")
+
+    def _test_read_resources_now(self):
+        """Immediately captures and reads resources from BlueStacks screen."""
+        self._log("🔍 Scanning screen for Clash of Clans Gold & Elixir...")
+        res = self._read_resources_safe()
+        if res.get("success"):
+            g = res["gold"]
+            e = res["elixir"]
+            self._log(f"✅ Resource Read Success: 🪙 Gold={g:,} | 🧪 Elixir={e:,}")
+            if not self.loot_tracker.is_active:
+                if self.loot_tracker.start_gold is None:
+                    self.loot_tracker.start_session(initial_gold=g, initial_elixir=e)
+                else:
+                    self.loot_tracker.update_resources(g, e)
+            else:
+                self.loot_tracker.update_resources(g, e)
+            messagebox.showinfo(
+                "Resource Read Success",
+                f"✅ Successfully read Clash of Clans resources!\n\n"
+                f"🪙 Gold:   {g:,}\n"
+                f"🧪 Elixir: {e:,}"
+            )
+        else:
+            err = res.get("error", "Could not detect numbers in resource bars.")
+            raw_g = res.get("raw_gold", "")
+            raw_e = res.get("raw_elixir", "")
+            self._log(f"⚠️ Read warning: {err} (Raw Gold: '{raw_g}', Raw Elixir: '{raw_e}')")
+            messagebox.showwarning(
+                "Resource Read Notice",
+                f"⚠️ Could not detect complete resource numbers.\n\n"
+                f"Reason: {err}\n"
+                f"Raw detected: Gold='{raw_g}', Elixir='{raw_e}'\n\n"
+                f"Tip: Make sure BlueStacks is showing the Home Village where Gold and Elixir bars are visible at top right, or click 'Calibrate Area'."
+            )
+
+    def _open_resource_calibration_dialog(self):
+        """Opens interactive modal to preview and calibrate resource detection area."""
+        dlg = tk.Toplevel(self.root)
+        dlg.title("⚙️ Calibrate Resource Detection ROI")
+        dlg.geometry("520x420")
+        dlg.resizable(False, False)
+        dlg.grab_set()
+
+        frame = ttk.Frame(dlg, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(
+            frame, text="⚙️ Clash of Clans Resource ROI Calibration",
+            font=("Segoe UI", 11, "bold")
+        ).pack(anchor="w", pady=(0, 4))
+
+        ttk.Label(
+            frame,
+            text="Verify that the preview below clearly captures both the Gold and Elixir bars.",
+            font=("Segoe UI", 9)
+        ).pack(anchor="w", pady=(0, 8))
+
+        preview_label = tk.Label(frame, bg="#111", bd=1, relief="sunken")
+        preview_label.pack(fill="x", pady=6)
+
+        result_label = ttk.Label(frame, text="Reading...", font=("Segoe UI", 10, "bold"))
+        result_label.pack(anchor="w", pady=4)
+
+        def refresh_preview():
+            res = self._read_resources_safe()
+            crop = res.get("crop")
+            if crop is not None and crop.size > 0:
+                import cv2
+                from PIL import Image, ImageTk
+                rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+                ph, pw = rgb.shape[:2]
+                disp_w = 480
+                disp_h = max(10, int(ph * (disp_w / float(pw))))
+                resized = cv2.resize(rgb, (disp_w, disp_h))
+                img_pil = Image.fromarray(resized)
+                photo = ImageTk.PhotoImage(img_pil)
+                preview_label.config(image=photo)
+                preview_label.image = photo
+
+                g = res.get("gold")
+                e = res.get("elixir")
+                if res.get("success"):
+                    result_label.config(
+                        text=f"✅ Detection Success: 🪙 Gold={g:,} | 🧪 Elixir={e:,}",
+                        foreground="#28a745"
+                    )
+                else:
+                    result_label.config(
+                        text=f"⚠️ Partial / Unread: Gold='{res.get('raw_gold')}', Elixir='{res.get('raw_elixir')}'",
+                        foreground="#d9534f"
+                    )
+            else:
+                result_label.config(text="❌ BlueStacks window not found or area empty", foreground="#d9534f")
+
+        refresh_preview()
+
+        btn_row = ttk.Frame(frame)
+        btn_row.pack(fill="x", pady=(10, 0))
+
+        ttk.Button(btn_row, text="🔄 Refresh Snapshot", command=refresh_preview).pack(side="left", padx=4)
+        ttk.Button(btn_row, text="Close", command=dlg.destroy).pack(side="right", padx=4)
+
+    def _reset_loot_stats(self):
+        """Resets the loot tracker statistics."""
+        self.loot_tracker.reset()
+        self._log("🔄 Loot session metrics reset to 0.")
+
+    # ═══════════════════════════════════════════════════════════════════
     #  CLICK ENGINE
     # ═══════════════════════════════════════════════════════════════════
 
@@ -2853,6 +3195,9 @@ class AutoClickerApp:
             return ("jump", target - 1)
         elif succ == SUCCESS_RESTART:
             self._log("🔄 Condition met & clicked — Restarting loop from Step 1")
+            if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+                time.sleep(1.0)
+                self._check_and_update_loot(self.loot_tracker.runs_completed + 1)
             return ("restart", 0)
         elif succ == SUCCESS_STOP:
             self._log("⏹ Condition met & clicked — Stopping sequence")
@@ -2933,6 +3278,20 @@ class AutoClickerApp:
             except Exception:
                 pass
             self._highlight_step(-1)
+            if hasattr(self, "loot_tracker") and self.loot_tracker.is_active:
+                try:
+                    time.sleep(0.5)
+                    self._check_and_update_loot(iteration, is_final=True)
+                    self.loot_tracker.stop_session()
+                    m = self.loot_tracker.get_metrics()
+                    self._log(
+                        f"🏁 Farm Session Complete: Time: {m['elapsed_str']} | "
+                        f"🪙 +{m['gold_gained']:,} Gold ({m['gold_rate_hr']:,.0f}/hr) | "
+                        f"🧪 +{m['elixir_gained']:,} Elixir ({m['elixir_rate_hr']:,.0f}/hr) | "
+                        f"⚡ Speed: {m['total_rate_hr']:,.0f} Loot/hr | 🔁 {m['runs_completed']} Runs"
+                    )
+                except Exception:
+                    pass
             self.root.after(0, self._set_stopped)
             self._log("⏹ Stopped.")
             if self.beep_enabled:
@@ -2972,6 +3331,16 @@ class AutoClickerApp:
         self.pause_btn.config(state="normal")
         self.stop_btn.config(state="normal")
         self.status_label.config(text="▶️ RUNNING", foreground="green")
+
+        # Start loot analytics session & record starting baseline
+        if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+            self.loot_tracker.start_session()
+            init_res = self._read_resources_safe()
+            if init_res.get("success"):
+                g = init_res["gold"]
+                e = init_res["elixir"]
+                self.loot_tracker.update_resources(g, e)
+                self._log(f"📊 Starting Loot Baseline: 🪙 Gold={g:,} | 🧪 Elixir={e:,}")
 
         # Countdown
         countdown = self.start_countdown_sec
@@ -3018,6 +3387,8 @@ class AutoClickerApp:
 
     def _set_paused(self, paused):
         self.is_paused = paused
+        if hasattr(self, "loot_tracker"):
+            self.loot_tracker.set_paused(paused)
         if paused:
             self.pause_event.clear()
             self.root.after(0, lambda: self.status_label.config(
@@ -3049,6 +3420,8 @@ class AutoClickerApp:
     def _set_stopped(self):
         self.is_running = False
         self.is_paused = False
+        if hasattr(self, "loot_tracker"):
+            self.loot_tracker.stop_session()
         self.current_step_index = -1
         self.status_label.config(text="⏹ Stopped", foreground="black")
         self.start_btn.config(state="normal", bg="#28a745")
@@ -3064,6 +3437,8 @@ class AutoClickerApp:
     def _on_close(self):
         self.stop_event.set()
         self.pause_event.set()
+        if hasattr(self, "floating_hud") and self.floating_hud:
+            self.floating_hud.close()
         if hasattr(self, "pin_manager"):
             self.pin_manager.hide()
         if self.coord_tracker:
