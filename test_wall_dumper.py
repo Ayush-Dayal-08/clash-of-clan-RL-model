@@ -24,13 +24,14 @@ import numpy as np
 from input_sender import (
     send_click,
     send_hotkey_ctrl_minus,
-    drag_with_curve,
     set_cursor_pos,
     get_cursor_pos,
     mouse_down,
     mouse_up,
 )
-from resource_tracker import capture_screen_rect, get_bluestacks_rect, BlueStacksResourceReader
+from human_mouse import drag_with_curve
+from anomaly_detector import get_bluestacks_rect
+from resource_tracker import capture_screen_rect, BlueStacksResourceReader
 
 # Template directory
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
