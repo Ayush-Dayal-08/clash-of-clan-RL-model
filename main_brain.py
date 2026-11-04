@@ -85,6 +85,26 @@ class VillageBrainOrchestrator:
                 payload={"account_tag": target_account.tag, "slot_index": target_account.slot_index}
             )
             evt = self.bus.dispatch_command(switch_cmd)
+            if self.live_mode and not evt.success:
+                logger.error(f"Cannot switch account to {target_account.name}: {evt.error}. Aborting cycle step.")
+                return {
+                    "error": evt.error,
+                    "active_account": {
+                        "name": target_account.name,
+                        "tag": target_account.tag,
+                        "th": target_account.th_level,
+                        "slot_index": target_account.slot_index,
+                        "free_builders": target_account.free_builders,
+                        "unmaxed_walls": target_account.unmaxed_walls_count
+                    },
+                    "decision": {"action": "WAIT_FOR_BLUESTACKS", "reason": evt.error},
+                    "strategy": "Waiting",
+                    "preempt_active": False,
+                    "preempt_reason": None,
+                    "live_mode": self.live_mode,
+                    "timestamp": time.time()
+                }
+
             self.current_account = target_account
             self.scheduler.start_session(target_account.tag)
 
@@ -179,7 +199,12 @@ class VillageBrainOrchestrator:
             )
             s_evt = self.bus.dispatch_command(switch_cmd)
             if not s_evt.success:
-                logger.warning(f"Failed to switch to Slot {slot}: {s_evt.error}")
+                logger.error(f"Failed to switch to Slot {slot}: {s_evt.error}")
+                print(f"      ❌ Failed to switch: {s_evt.error}")
+                if "BlueStacks window not found" in str(s_evt.error):
+                    print("\n❌ CRITICAL: BlueStacks window was not detected on screen!")
+                    print("   Please ensure BlueStacks (HD-Player) is open and visible.")
+                    break
                 continue
 
             time.sleep(1.5)

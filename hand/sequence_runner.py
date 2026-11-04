@@ -46,6 +46,15 @@ class SequenceRunner:
                     self.window_mgr.bring_to_foreground()
                     win_rect = self.window_mgr.get_window_rect()
 
+                if not win_rect:
+                    logger.error(f"Cannot execute sequence '{seq_name}': BlueStacks window not found or inactive!")
+                    return Event(
+                        event_type=EventType.COMMAND_FAILED,
+                        cmd_id=command.cmd_id,
+                        success=False,
+                        error="BlueStacks window not found or inactive"
+                    )
+
                 baseline = data.get("baseline_window_rect", {"w": 1526, "h": 891})
                 base_w = baseline.get("w", 1526)
                 base_h = baseline.get("h", 891)
