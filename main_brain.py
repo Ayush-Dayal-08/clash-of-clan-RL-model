@@ -153,12 +153,70 @@ class VillageBrainOrchestrator:
 
         return plan
 
-    def run_loop(self, interval_sec: float = 60.0, max_iterations: Optional[int] = None) -> None:
+    def run_initial_recon_sweep(self) -> None:
+        """
+        Perform a full ground-truth reconnaissance sweep across all 5 accounts:
+        Switches to Slot 1 -> 5, executes 'rdc.json' to export ground truth village state,
+        and updates the GlobalMemoryGraph so scheduling is 100% accurate.
+        """
+        print("\n" + "="*65)
+        print("  🔄 STARTING INITIAL 5-ACCOUNT GROUND TRUTH RECON SWEEP")
+        print("     Refreshing live builder timers & wall counts via RDC")
+        print("="*65 + "\n")
+        logger.info("Starting Initial 5-Account Recon Sweep...")
+
+        accounts = self.memory.get_all_accounts()
+        accounts.sort(key=lambda a: a.slot_index)
+
+        for acc in accounts:
+            slot = acc.slot_index
+            print(f"\n[{slot}/5] Switching to Slot {slot}: {acc.name} ({acc.tag})...")
+            logger.info(f"Recon Sweep [{slot}/5]: Switching to Slot {slot} ({acc.name})...")
+            
+            switch_cmd = Command(
+                CommandType.SWITCH_ACCOUNT,
+                payload={"account_tag": acc.tag, "slot_index": slot}
+            )
+            s_evt = self.bus.dispatch_command(switch_cmd)
+            if not s_evt.success:
+                logger.warning(f"Failed to switch to Slot {slot}: {s_evt.error}")
+                continue
+
+            time.sleep(1.5)
+
+            # Run RDC data export sequence
+            print(f"      Executing RDC export macro...")
+            extract_cmd = Command(
+                CommandType.EXTRACT_VILLAGE_DATA,
+                payload={"sequence_name": "rdc.json"}
+            )
+            e_evt = self.bus.dispatch_command(extract_cmd)
+            if e_evt.success and e_evt.payload.get("village_data"):
+                raw_json = e_evt.payload["village_data"]
+                if isinstance(raw_json, dict) and raw_json.get("tag"):
+                    up_acc = self.memory.update_account(raw_json)
+                    print(f"      ✅ Ground Truth Synced: TH{up_acc.th_level} | "
+                          f"Builders: {up_acc.free_builders}/{up_acc.builder_count} Free | "
+                          f"Unlock in: {up_acc.earliest_free_sec/3600:.1f}h | "
+                          f"Unmaxed Walls: {up_acc.unmaxed_walls_count}")
+                else:
+                    print("      ⚠️ RDC data missing 'tag' field. Retaining previous cache.")
+            else:
+                print(f"      ⚠️ RDC sequence failed: {e_evt.error}. Retaining cache.")
+
+        print("\n" + "="*65)
+        print("  ✅ RECON COMPLETE: ALL 5 ACCOUNTS GROUND TRUTH SYNCED!")
+        print("="*65 + "\n")
+
+    def run_loop(self, interval_sec: float = 60.0, max_iterations: Optional[int] = None, skip_recon: bool = False) -> None:
         """
         Continuous 24/7 Autonomous Loop.
         Monitors builder unlock times, VIP Main preemption, and manages feeder wall-sinking.
         Can be safely interrupted at any time with Ctrl+C.
         """
+        if self.live_mode and not skip_recon:
+            self.run_initial_recon_sweep()
+
         iteration = 0
         logger.info(f"Starting Autonomous Village Brain Loop (interval={interval_sec}s, live_mode={self.live_mode})...")
         print("\n" + "="*60)

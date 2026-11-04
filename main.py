@@ -17,19 +17,23 @@ USAGE:
 MODES & OPTIONS:
    --status            View real-time status of all 5 accounts (builders,
                        unlock timers, unmaxed walls, potion speeds).
+   --sync / --recon    Cycle through all 5 accounts on BlueStacks, execute
+                       RDC data export, and refresh all accounts in memory.
    --dry-run           Simulate one cognitive cycle step without touching
                        BlueStacks or moving the mouse (Default).
-   --live              Start live autonomous control: switches Supercell ID
-                       accounts, extracts village state, and drives farming.
+   --live              Start live autonomous control: runs initial 5-account
+                       recon sweep, switches Supercell ID accounts, and farms.
+   --no-recon          Skip the initial 5-account recon sweep in --live mode.
    --loop              Run continuously in a loop (press Ctrl+C to stop).
    --interval <sec>    Sleep interval between cycle checks in loop mode
                        (default: 60 seconds).
    --help              Display this help message.
 
 EXAMPLES:
-   python main.py --status           # Check all 5 accounts
+   python main.py --status           # Check cached account status
+   python main.py --sync             # Re-collect live data from all 5 accounts
    python main.py                    # Dry-run cognitive evaluation
-   python main.py --live             # Run live 24/7 autonomous loop
+   python main.py --live             # Full live autonomous run (recon + loop)
 ========================================================================
 """
 
@@ -39,7 +43,7 @@ def main():
         return
 
     # Check for live mode flag
-    live_mode = "--live" in sys.argv
+    live_mode = "--live" in sys.argv or "--sync" in sys.argv or "--recon" in sys.argv
 
     orchestrator = VillageBrainOrchestrator(live_mode=live_mode)
 
@@ -55,8 +59,14 @@ def main():
         print("=======================================================\n")
         return
 
-    # 2. Continuous loop mode (either --loop or --live)
+    # 2. Standalone Recon Sweep mode
+    if "--sync" in sys.argv or "--recon" in sys.argv:
+        orchestrator.run_initial_recon_sweep()
+        return
+
+    # 3. Continuous loop mode (either --loop or --live)
     is_loop = "--loop" in sys.argv or live_mode
+    skip_recon = "--no-recon" in sys.argv
 
     interval_sec = 60.0
     if "--interval" in sys.argv:
@@ -67,7 +77,7 @@ def main():
             interval_sec = 60.0
 
     if is_loop:
-        orchestrator.run_loop(interval_sec=interval_sec)
+        orchestrator.run_loop(interval_sec=interval_sec, skip_recon=skip_recon)
     else:
         # Single cycle step (dry-run)
         print("\n[INFO] Running single cognitive evaluation step (dry-run)...")

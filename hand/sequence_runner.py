@@ -1,6 +1,6 @@
 """
-Sequence Runner: Clean, decoupled player for .json click sequences.
-Replays actions with humanized timing delays and window coordinate scaling.
+Sequence Runner: Decoupled player for .json click sequences.
+Replays actions with humanized timing delays, coordinate scaling, drag support, and visible progress.
 """
 
 import json
@@ -37,7 +37,8 @@ class SequenceRunner:
             with open(seq_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             actions = data.get("actions", [])
-            logger.info(f"Loaded sequence '{seq_name}' with {len(actions)} actions (live_mode={self.live_mode}).")
+            total_actions = len(actions)
+            logger.info(f"Loaded sequence '{seq_name}' with {total_actions} actions (live_mode={self.live_mode}).")
 
             if self.live_mode:
                 win_rect = self.window_mgr.get_window_rect()
@@ -57,23 +58,54 @@ class SequenceRunner:
                 scale_x = curr_w / float(base_w) if base_w > 0 else 1.0
                 scale_y = curr_h / float(base_h) if base_h > 0 else 1.0
 
-                for act in actions:
+                for idx, act in enumerate(actions, start=1):
+                    click_type = act.get("click_type", "left")
                     act_x = act.get("x", 0)
                     act_y = act.get("y", 0)
-                    delay = act.get("delay_to_next", 0.5)
+                    delay = float(act.get("delay_to_next", 0.5))
+                    desc = act.get("description", "step")
 
                     target_x = win_x + int(act_x * scale_x)
                     target_y = win_y + int(act_y * scale_y)
 
-                    self.mouse.click(target_x, target_y, delay_after=delay)
+                    # Log step progress
+                    logger.info(f"[{seq_name} Step {idx}/{total_actions}] {desc} | type={click_type} pos=({act_x}, {act_y}) delay={delay:.1f}s")
+
+                    # Handle Action Execution
+                    if click_type == "drag":
+                        drag_to_x = act.get("drag_to_x", act_x)
+                        drag_to_y = act.get("drag_to_y", act_y)
+                        t_drag_x = win_x + int(drag_to_x * scale_x)
+                        t_drag_y = win_y + int(drag_to_y * scale_y)
+                        self.mouse.drag(target_x, target_y, t_drag_x, t_drag_y, duration_sec=0.6)
+                    elif click_type in ["none", "capacity_trigger", "read_loot", "hotkey"] or (act_x == 0 and act_y == 0):
+                        # Non-clicking sensory check or skip
+                        pass
+                    else:
+                        # Standard click
+                        self.mouse.click(target_x, target_y, delay_after=0.0)
+
+                    # Handle Delay (with transparent countdown for long sleeps like tea breaks)
+                    if delay > 5.0:
+                        logger.info(f"   ⏳ Waiting {delay:.0f}s cooldown/pause (press Ctrl+C to abort)...")
+                        remain = delay
+                        while remain > 0:
+                            sleep_chunk = min(5.0, remain)
+                            time.sleep(sleep_chunk)
+                            remain -= sleep_chunk
+                            if remain > 0 and int(remain) % 15 == 0:
+                                logger.info(f"   ⏳ {remain:.0f}s remaining in sequence pause...")
+                    elif delay > 0:
+                        time.sleep(delay)
 
             return Event(
                 event_type=EventType.COMMAND_SUCCESS,
                 cmd_id=command.cmd_id,
                 success=True,
-                payload={"sequence": seq_name, "actions_executed": len(actions), "live": self.live_mode}
+                payload={"sequence": seq_name, "actions_executed": total_actions, "live": self.live_mode}
             )
         except Exception as e:
+            logger.error(f"Error executing sequence '{seq_name}': {e}")
             return Event(
                 event_type=EventType.COMMAND_FAILED,
                 cmd_id=command.cmd_id,
