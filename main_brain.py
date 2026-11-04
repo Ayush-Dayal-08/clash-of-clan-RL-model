@@ -91,6 +91,29 @@ class VillageBrainOrchestrator:
             evt = self.bus.dispatch_command(switch_cmd)
             self.current_account = target_account
             self.scheduler.start_session(target_account.tag)
+            self._initial_rdc_done = False
+
+        # In live mode: ALWAYS START WITH RDC to collect live village ground truth first!
+        if self.live_mode and not getattr(self, "_initial_rdc_done", False):
+            logger.info(f"📊 Starting with RDC: Extracting live village state for {target_account.name} via RDC sequence...")
+            extract_cmd = Command(
+                CommandType.EXTRACT_VILLAGE_DATA,
+                payload={"sequence_name": "rdc.json"}
+            )
+            v_evt = self.bus.dispatch_command(extract_cmd)
+            self._initial_rdc_done = True
+            if v_evt.success and v_evt.payload.get("village_data"):
+                raw_data = v_evt.payload["village_data"]
+                if isinstance(raw_data, dict) and raw_data.get("tag"):
+                    target_account = self.memory.update_account(raw_data)
+                    self.current_account = target_account
+                    logger.info(
+                        f"✅ Live Ground Truth Synced from RDC: {target_account.name} (TH{target_account.th_level}) | "
+                        f"Builders: {target_account.free_builders}/{target_account.builder_count} Free | "
+                        f"Unmaxed Walls: {target_account.unmaxed_walls_count}"
+                    )
+            else:
+                logger.warning(f"⚠️ RDC sequence completed ({v_evt.error or 'no new clipboard data'}). Proceeding with current profile.")
 
         # Step 3: Load Strategy Profile
         self.active_strategy = get_strategy(target_account.th_level)
