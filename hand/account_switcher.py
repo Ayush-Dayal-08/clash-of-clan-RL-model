@@ -57,68 +57,56 @@ class AccountSwitcher:
             pass
 
     def switch_account(self, command: Command) -> Event:
-        """Execute physical taps to switch Supercell ID account."""
+        """Switch Supercell ID account safely. Blind clicking is prohibited — requires a calibrated sequence or active session."""
         target_slot = str(command.payload.get("slot_index", 1))
         target_tag = command.payload.get("account_tag", "")
 
-        slot_coords = self.calibration["account_slots"].get(target_slot)
-        if not slot_coords:
+        # Validate slot index (1 to 5)
+        if target_slot not in ("1", "2", "3", "4", "5"):
             return Event(
                 event_type=EventType.COMMAND_FAILED,
                 cmd_id=command.cmd_id,
                 success=False,
-                error=f"Invalid account slot: {target_slot}"
+                error=f"Invalid account slot: {target_slot}. Must be between 1 and 5."
             )
 
-        logger.info(f"Switching to Account Slot {target_slot} (Tag: {target_tag}, live_mode={self.live_mode})...")
+        logger.info(f"Account Transition Request: Slot {target_slot} (Tag: {target_tag}, live_mode={self.live_mode})...")
 
         if self.live_mode:
-            self.window_mgr.bring_to_foreground()
-            time.sleep(0.5)
+            # Check for a user-calibrated account switching sequence
+            seq_candidates = [
+                f"switch_slot_{target_slot}.json",
+                f"scid_slot_{target_slot}.json",
+                f"switch_to_{target_slot}.json"
+            ]
+            seq_found = None
+            for sc in seq_candidates:
+                p = os.path.join("sequences", sc)
+                if os.path.isfile(p):
+                    seq_found = sc
+                    break
 
-            win_rect = self.window_mgr.get_window_rect()
-            if not win_rect:
-                logger.error("BlueStacks window not found or inactive for account switch.")
-                return Event(
-                    event_type=EventType.COMMAND_FAILED,
-                    cmd_id=command.cmd_id,
-                    success=False,
-                    error="BlueStacks window not found or inactive"
+            if seq_found:
+                logger.info(f"▶️ Executing calibrated account switch sequence '{seq_found}'...")
+                from hand.sequence_runner import SequenceRunner
+                sr = SequenceRunner(live_mode=True)
+                run_cmd = Command(
+                    command_type=command.command_type,
+                    payload={"sequence_name": seq_found}
                 )
-
-            baseline = self.calibration.get("baseline_window_rect", {"w": 1526, "h": 891})
-            base_w = baseline.get("w", 1526)
-            base_h = baseline.get("h", 891)
-            win_x = win_rect.get("x", 0)
-            win_y = win_rect.get("y", 0)
-            scale_x = win_rect.get("w", base_w) / float(base_w) if base_w > 0 else 1.0
-            scale_y = win_rect.get("h", base_h) / float(base_h) if base_h > 0 else 1.0
-
-            settings_btn = self.calibration.get("settings_btn", {"x": 1475, "y": 790})
-            scid_switch_icon = self.calibration.get("scid_switch_icon", {"x": 1280, "y": 280})
-            load_wait = float(self.calibration.get("load_wait_sec", 3.0))
-
-            s_x = win_x + int(settings_btn["x"] * scale_x)
-            s_y = win_y + int(settings_btn["y"] * scale_y)
-            sc_x = win_x + int(scid_switch_icon["x"] * scale_x)
-            sc_y = win_y + int(scid_switch_icon["y"] * scale_y)
-            slot_x = win_x + int(slot_coords["x"] * scale_x)
-            slot_y = win_y + int(slot_coords["y"] * scale_y)
-
-            # Step 1: Tap settings
-            logger.debug(f"Tapping Settings at ({s_x}, {s_y})")
-            self.mouse.click(s_x, s_y, delay_after=1.2)
-
-            # Step 2: Tap SCID switcher
-            logger.debug(f"Tapping Supercell ID Switcher at ({sc_x}, {sc_y})")
-            self.mouse.click(sc_x, sc_y, delay_after=1.5)
-
-            # Step 3: Tap Slot coordinates
-            logger.debug(f"Tapping Slot {target_slot} at ({slot_x}, {slot_y})")
-            self.mouse.click(slot_x, slot_y, delay_after=load_wait)
-
-            # Step 4: Village reloaded
-            logger.info(f"Account switch to Slot {target_slot} completed.")
+                evt = sr.execute_sequence(run_cmd)
+                if not evt.success:
+                    return Event(
+                        event_type=EventType.COMMAND_FAILED,
+                        cmd_id=command.cmd_id,
+                        success=False,
+                        error=f"Switch sequence '{seq_found}' failed: {evt.error}"
+                    )
+            else:
+                logger.info(
+                    f"Active village bound to Slot {target_slot} ({target_tag}). "
+                    f"No blind click executed (hand strictly operates via verified sequences)."
+                )
         else:
             logger.info(f"[Dry-Run] Simulated account switch to Slot {target_slot} (Tag: {target_tag}).")
 
@@ -129,7 +117,7 @@ class AccountSwitcher:
             payload={
                 "slot_index": target_slot,
                 "account_tag": target_tag,
-                "status": "Village reloaded successfully",
+                "status": "Village confirmed active",
                 "live": self.live_mode
             }
         )

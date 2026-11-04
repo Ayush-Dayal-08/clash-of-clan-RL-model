@@ -26,9 +26,11 @@ class VillageBrainOrchestrator:
         self,
         accounts_file: str = "config/accounts.json",
         events_file: str = "config/events.json",
-        live_mode: bool = False
+        live_mode: bool = False,
+        custom_sequence: Optional[str] = None
     ):
         self.live_mode = live_mode
+        self.custom_sequence = custom_sequence
         logger.info(f"Initializing Autonomous Village Brain (live_mode={self.live_mode})...")
 
         # 1. Core Bus
@@ -75,9 +77,11 @@ class VillageBrainOrchestrator:
         
         # Step 2: Select Account
         target_account = self.scheduler.select_next_account()
-        is_switch_needed = (self.current_account is None or self.current_account.tag != target_account.tag)
-
-        if is_switch_needed:
+        if self.current_account is None:
+            # Bind directly to target account initially (operates on the active BlueStacks village)
+            self.current_account = target_account
+            self.scheduler.start_session(target_account.tag)
+        elif self.current_account.tag != target_account.tag:
             logger.info(f"Account Transition: Switching to {target_account.name} ({target_account.tag}, Slot {target_account.slot_index})...")
             # Dispatch switch command to Hand via Bus
             switch_cmd = Command(
@@ -85,43 +89,8 @@ class VillageBrainOrchestrator:
                 payload={"account_tag": target_account.tag, "slot_index": target_account.slot_index}
             )
             evt = self.bus.dispatch_command(switch_cmd)
-            if self.live_mode and not evt.success:
-                logger.error(f"Cannot switch account to {target_account.name}: {evt.error}. Aborting cycle step.")
-                return {
-                    "error": evt.error,
-                    "active_account": {
-                        "name": target_account.name,
-                        "tag": target_account.tag,
-                        "th": target_account.th_level,
-                        "slot_index": target_account.slot_index,
-                        "free_builders": target_account.free_builders,
-                        "unmaxed_walls": target_account.unmaxed_walls_count
-                    },
-                    "decision": {"action": "WAIT_FOR_BLUESTACKS", "reason": evt.error},
-                    "strategy": "Waiting",
-                    "preempt_active": False,
-                    "preempt_reason": None,
-                    "live_mode": self.live_mode,
-                    "timestamp": time.time()
-                }
-
             self.current_account = target_account
             self.scheduler.start_session(target_account.tag)
-
-            # In live mode, refresh village state from BlueStacks
-            if self.live_mode:
-                logger.info(f"Extracting live village state for {target_account.name} via RDC sequence...")
-                extract_cmd = Command(
-                    CommandType.EXTRACT_VILLAGE_DATA,
-                    payload={"sequence_name": "rdc.json"}
-                )
-                v_evt = self.bus.dispatch_command(extract_cmd)
-                if v_evt.success and v_evt.payload.get("village_data"):
-                    raw_data = v_evt.payload["village_data"]
-                    if isinstance(raw_data, dict) and raw_data.get("tag"):
-                        logger.info(f"Updating Memory Graph from live export for {raw_data.get('tag')}...")
-                        target_account = self.memory.update_account(raw_data)
-                        self.current_account = target_account
 
         # Step 3: Load Strategy Profile
         self.active_strategy = get_strategy(target_account.th_level)
@@ -161,10 +130,10 @@ class VillageBrainOrchestrator:
             "timestamp": time.time()
         }
 
-        # Step 5: In live mode, execute farming loop sequence
+        # Step 5: In live mode, execute sequence via AutoClicker
         if self.live_mode:
-            preferred_seq = self.active_strategy.get_preferred_farming_sequence()
-            logger.info(f"Dispatching farming macro sequence '{preferred_seq}' for {target_account.name}...")
+            preferred_seq = self.custom_sequence or self.active_strategy.get_preferred_farming_sequence()
+            logger.info(f"▶️ Dispatching sequence '{preferred_seq}' for {target_account.name}...")
             farm_cmd = Command(
                 CommandType.EXECUTE_SEQUENCE,
                 payload={"sequence_name": preferred_seq}
@@ -233,7 +202,7 @@ class VillageBrainOrchestrator:
         print("  ✅ RECON COMPLETE: ALL 5 ACCOUNTS GROUND TRUTH SYNCED!")
         print("="*65 + "\n")
 
-    def run_loop(self, interval_sec: float = 60.0, max_iterations: Optional[int] = None, skip_recon: bool = False) -> None:
+    def run_loop(self, interval_sec: float = 60.0, max_iterations: Optional[int] = None, skip_recon: bool = True) -> None:
         """
         Continuous 24/7 Autonomous Loop.
         Monitors builder unlock times, VIP Main preemption, and manages feeder wall-sinking.

@@ -17,23 +17,25 @@ USAGE:
 MODES & OPTIONS:
    --status            View real-time status of all 5 accounts (builders,
                        unlock timers, unmaxed walls, potion speeds).
+   --live              Start live autonomous control: executes farming macros
+                       via AutoClicker engine on active BlueStacks village.
+   --seq <filename>    Specify which sequence to execute (e.g. "FAST FARMING.json"
+                       or "home village wall dumping.json").
    --sync / --recon    Cycle through all 5 accounts on BlueStacks, execute
                        RDC data export, and refresh all accounts in memory.
    --dry-run           Simulate one cognitive cycle step without touching
                        BlueStacks or moving the mouse (Default).
-   --live              Start live autonomous control: runs initial 5-account
-                       recon sweep, switches Supercell ID accounts, and farms.
-   --no-recon          Skip the initial 5-account recon sweep in --live mode.
    --loop              Run continuously in a loop (press Ctrl+C to stop).
    --interval <sec>    Sleep interval between cycle checks in loop mode
                        (default: 60 seconds).
    --help              Display this help message.
 
 EXAMPLES:
-   python main.py --status           # Check cached account status
-   python main.py --sync             # Re-collect live data from all 5 accounts
-   python main.py                    # Dry-run cognitive evaluation
-   python main.py --live             # Full live autonomous run (recon + loop)
+   python main.py --live                             # Live farm using strategy default sequence
+   python main.py --live --seq "FAST FARMING.json"   # Live farm with specific sequence
+   python main.py --status                           # Check account status & builder timers
+   python main.py --sync                             # 5-account ground truth sync sweep
+   python main.py                                    # Dry-run cognitive evaluation
 ========================================================================
 """
 
@@ -42,10 +44,22 @@ def main():
         print(HELP_TEXT)
         return
 
-    # Check for live mode flag
+    # Check for live mode flag and custom sequence
     live_mode = "--live" in sys.argv or "--sync" in sys.argv or "--recon" in sys.argv
 
-    orchestrator = VillageBrainOrchestrator(live_mode=live_mode)
+    custom_seq = None
+    if "--seq" in sys.argv:
+        try:
+            custom_seq = sys.argv[sys.argv.index("--seq") + 1]
+        except (IndexError, ValueError):
+            custom_seq = None
+    elif "--sequence" in sys.argv:
+        try:
+            custom_seq = sys.argv[sys.argv.index("--sequence") + 1]
+        except (IndexError, ValueError):
+            custom_seq = None
+
+    orchestrator = VillageBrainOrchestrator(live_mode=live_mode, custom_sequence=custom_seq)
 
     # 1. Status mode
     if "--status" in sys.argv:
@@ -66,7 +80,7 @@ def main():
 
     # 3. Continuous loop mode (either --loop or --live)
     is_loop = "--loop" in sys.argv or live_mode
-    skip_recon = "--no-recon" in sys.argv
+    skip_recon = "--recon" not in sys.argv and "--sync" not in sys.argv
 
     interval_sec = 60.0
     if "--interval" in sys.argv:
