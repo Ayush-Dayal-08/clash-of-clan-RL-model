@@ -1,0 +1,169 @@
+{
+  "#L80L2C2YQ": {
+    "tag": "#L80L2C2YQ",
+    "name": "Main TH17",
+    "th_level": 17,
+    "lab_level": 1,
+    "builder_count": 6,
+    "free_builders": 0,
+    "earliest_free_sec": 20847,
+    "busy_upgrades": [
+      {
+        "dataId": 1000012,
+        "name": "Air Defense",
+        "current_lvl": 14,
+        "target_lvl": 15,
+        "remaining_sec": 153861,
+        "helper_active": false
+      },
+      {
+        "dataId": 1000000,
+        "name": "Army Camp",
+        "current_lvl": 12,
+        "target_lvl": 13,
+        "remaining_sec": 31851,
+        "helper_active": false
+      },
+      {
+        "dataId": 1000089,
+        "name": "Firespitter",
+        "current_lvl": 1,
+        "target_lvl": 2,
+        "remaining_sec": 52836,
+        "helper_active": false
+      },
+      {
+        "dataId": 1000079,
+        "name": "Multi-Gear Tower",
+        "current_lvl": 1,
+        "target_lvl": 2,
+        "remaining_sec": 20847,
+        "helper_active": false
+      },
+      {
+        "dataId": 1000089,
+        "name": "Firespitter",
+        "current_lvl": 1,
+        "target_lvl": 2,
+        "remaining_sec": 117081,
+        "helper_active": false
+      },
+      {
+        "dataId": 1000084,
+        "name": "Multi-Archer Tower",
+        "current_lvl": 1,
+        "target_lvl": 2,
+        "remaining_sec": 246159,
+        "helper_active": false
+      }
+    ],
+    "wall_counts": {
+      "15": 17,
+      "16": 286,
+      "17": 22
+    },
+    "unmaxed_walls_count": 325,
+    "wall_absorb_capacity_gold": 975000000,
+    "potion_speed": 10.0,
+    "potion_remaining_sec": 17278.0,
+    "last_updated": 1793730915.6783032,
+    "priority": 0,
+    "slot_index": 1
+  },
+  "#GGULV9YY0": {
+    "tag": "#GGULV9YY0",
+    "name": "Acc 2",
+    "th_level": 8,
+    "lab_level": 6,
+    "builder_count": 2,
+    "free_builders": 2,
+    "earliest_free_sec": 0.0,
+    "busy_upgrades": [],
+    "wall_counts": {
+      "3": 8,
+      "4": 1,
+      "6": 126,
+      "7": 20,
+      "8": 20
+    },
+    "unmaxed_walls_count": 155,
+    "wall_absorb_capacity_gold": 31000000,
+    "potion_speed": 1.0,
+    "potion_remaining_sec": 0.0,
+    "last_updated": 1793730915.6812997,
+    "priority": 1,
+    "slot_index": 2
+  },
+  "#R0J82RJVJ": {
+    "tag": "#R0J82RJVJ",
+    "name": "Acc 3",
+    "th_level": 5,
+    "lab_level": 3,
+    "builder_count": 2,
+    "free_builders": 2,
+    "earliest_free_sec": 0.0,
+    "busy_upgrades": [],
+    "wall_counts": {
+      "5": 100
+    },
+    "unmaxed_walls_count": 0,
+    "wall_absorb_capacity_gold": 0,
+    "potion_speed": 1.0,
+    "potion_remaining_sec": 0.0,
+    "last_updated": 1793730915.6841087,
+    "priority": 1,
+    "slot_index": 3
+  },
+  "#GJCRU9GUQ": {
+    "tag": "#GJCRU9GUQ",
+    "name": "Acc 4",
+    "th_level": 7,
+    "lab_level": 5,
+    "builder_count": 2,
+    "free_builders": 1,
+    "earliest_free_sec": 891,
+    "busy_upgrades": [
+      {
+        "dataId": 1000071,
+        "name": "Hero Hall",
+        "current_lvl": 0,
+        "target_lvl": 1,
+        "remaining_sec": 891,
+        "helper_active": false
+      }
+    ],
+    "wall_counts": {
+      "4": 4,
+      "6": 76,
+      "7": 45
+    },
+    "unmaxed_walls_count": 80,
+    "wall_absorb_capacity_gold": 16000000,
+    "potion_speed": 1.0,
+    "potion_remaining_sec": 0.0,
+    "last_updated": 1793730915.6852536,
+    "priority": 1,
+    "slot_index": 4
+  },
+  "#R8RYYYL88": {
+    "tag": "#R8RYYYL88",
+    "name": "Acc 5",
+    "th_level": 5,
+    "lab_level": 3,
+    "builder_count": 2,
+    "free_builders": 2,
+    "earliest_free_sec": 0.0,
+    "busy_upgrades": [],
+    "wall_counts": {
+      "4": 72,
+      "5": 28
+    },
+    "unmaxed_walls_count": 72,
+    "wall_absorb_capacity_gold": 3600000,
+    "potion_speed": 1.0,
+    "potion_remaining_sec": 0.0,
+    "last_updated": 1793730915.6864812,
+    "priority": 1,
+    "slot_index": 5
+  }
+}

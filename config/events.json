@@ -1,0 +1,13 @@
+{
+  "active_event": "Standard",
+  "expiry_timestamp": null,
+  "modifiers": {
+    "building_cost": 1.0,
+    "building_time": 1.0,
+    "wall_cost": 1.0,
+    "lab_cost": 1.0,
+    "lab_time": 1.0,
+    "hero_cost": 1.0
+  },
+  "updated_at": 1793766491.694664
+}
