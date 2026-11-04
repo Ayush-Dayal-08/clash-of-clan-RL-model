@@ -24,7 +24,7 @@ class AccountSwitcher:
         self.mouse = MouseDriver()
         self.calibration: Dict[str, Any] = {
             "baseline_window_rect": {"w": 1526, "h": 891},
-            "settings_btn": {"x": 1475, "y": 790},
+            "settings_btn": {"x": 166, "y": 186},
             "scid_switch_icon": {"x": 1280, "y": 280},
             "account_slots": {
                 "1": {"x": 760, "y": 320},
