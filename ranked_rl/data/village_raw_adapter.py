@@ -216,7 +216,7 @@ def build_defender_document(raw: dict, positions: dict[int, deque],
             continue  # inventory row without placement: recorded in inventory_summary
         position = queue.popleft()
         extras = {k: v for k, v in row.items()
-                 if k not in {"data", "lvl", "cnt", "x", "y"} and k != "id"}
+                  if k not in {"data", "lvl", "cnt", "x", "y"} and k != "id"}
         if extras:
             preserved[str(next_id)] = {"data": global_id, **extras}
         buildings.append({"data": global_id, "id": next_id,
