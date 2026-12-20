@@ -1,92 +1,156 @@
 {
-  "schema_version": "1.0.0",
-  "prompt_type": "autonomous_engineering_and_ml_build_directive",
-  "title": "Build Standalone Ranked Mode Clash of Clans RL AI (`ranked_rl/`) From Master Blueprint",
+  "schema_version": "1.1.0",
+  "prompt_type": "repo_scoped_ai_build_directive",
+  "title": "Build Standalone Ranked Mode Clash of Clans RL AI (`ranked_rl/`) Inside Repository",
+  "repository": {
+    "url": "https://github.com/Ayush-Dayal-08/clash-of-clan-RL-model",
+    "branch": "main",
+    "root": ".",
+    "access_scope": "Repository files only. You do NOT have access to the user's local Windows PC, BlueStacks window, WSL2 daemon, local APK, or gitignored secret files."
+  },
   "source_of_truth": {
     "blueprint_path": "docs/RANKED_RL_AI_MASTER_BLUEPRINT.md",
-    "instruction": "Read docs/RANKED_RL_AI_MASTER_BLUEPRINT.md completely before planning or writing any code. Treat every file path, constraint, interface, and phase gate in that document as authoritative."
+    "instruction": "Read docs/RANKED_RL_AI_MASTER_BLUEPRINT.md from the repo root completely before planning or writing any code. Use strictly repo-relative paths from this file map; never assume local PC paths like C:\\Users\\..."
   },
-  "role": "Senior Reinforcement Learning, Computer Vision, and Systems Automation Engineer specializing in Python, PyTorch, Gymnasium, OpenCV, WSL2/Docker native simulation bridges, and safe Windows GUI execution.",
-  "objective": "Design, implement, verify, and benchmark a standalone `ranked_rl/` package (strictly isolated from `autoclicker.py`) that parses Clash of Clans Ranked Mode base screenshots into a 44x44/50x50 layout grid, predicts hidden trap/CC priors, trains an RL/neuroevolution + test-time-search attack agent inside `NathanNT/clash-battle-engine` with Ranked/Legend battle modifiers and domain randomization, tracks battles closed-loop at 2-5 Hz, and executes humanized attacks on BlueStacks via the existing `human_mouse.py` and `input_sender.py` modules.",
+  "role": "Senior Reinforcement Learning, Computer Vision, and Systems Automation Engineer specializing in Python, PyTorch, Gymnasium, OpenCV, Docker/Linux native simulation bridges, and safe Windows GUI execution layers.",
+  "objective": "Implement, test (with mocks/headless fixtures where Windows BlueStacks or the CoC APK is absent), and document a standalone `ranked_rl/` package inside this repository (leaving `autoclicker.py` and existing automation untouched) that parses Ranked Mode base screenshots into a 44x44/50x50 layout grid, infers hidden trap/CC priors, trains an RL/neuroevolution + test-time-search attack agent against `NathanNT/clash-battle-engine` with Ranked/Legend battle modifiers and domain randomization, tracks live combat closed-loop at 2-5 Hz, and emits humanized execution calls targeting the repo's existing `human_mouse.py` and `input_sender.py` interfaces.",
   "hard_constraints": [
-    "DO NOT modify, refactor, delete, or break `autoclicker.py`, `main_brain.py`, `fresh_brain/`, `sequences/`, or root `requirements.txt`.",
-    "Create an isolated virtual environment at `ranked_rl/.venv` and keep all new source files under `ranked_rl/` (and cloned external reference repos under gitignored `external/`).",
-    "NEVER read, inject, or patch live BlueStacks or Clash of Clans process memory. Run `libg.so` strictly offline inside WSL2 Docker or an offline Android x86-64 VM over ADB.",
-    "NEVER hardcode or hallucinate missing Supercell GlobalIDs, APK hashes, troop stats, unit modifiers, or trained model weights. Extract real tables deterministically via `NathanNT/tools/game-data/` or stop that phase and emit `BLOCKED` with exact missing prerequisite.",
-    "NEVER commit or leak secrets (`telegram_config.json`, `.env`, Supercell API keys, `config/accounts.json`, `logs/`, `_snapshots/`, `*.apk`, `*.so`, `*.tar`, `*.pt`).",
-    "Lock onto ONE single meta Ranked army in `ranked_rl/configs/locked_army.json` until Phases 0-8 pass Friendly Challenge validation.",
-    "Always require explicit user approval before running any live attack on Ranked Mode or modifying root files outside `ranked_rl/` and `docs/`."
+    "DO NOT modify, refactor, delete, or break existing root files: `autoclicker.py`, `main_brain.py`, `fresh_brain/`, `brain/`, `hand/`, `home_village/`, `sequences/`, `templates/`, or root `requirements.txt`.",
+    "Keep all new code strictly inside `ranked_rl/` (plus documentation updates under `docs/` or `ranked_rl/README.md`). Add external clones only under gitignored `external/`.",
+    "Use repo-relative paths only (e.g., `ranked_rl/...`, `config/village_raw_data.json`, `docs/RANKED_RL_AI_MASTER_BLUEPRINT.md`). Never hardcode user machine paths.",
+    "Because you only have repo access (no live BlueStacks / no Win32 desktop / possibly no APK 19.32.4 or Bionic rootfs), keep Windows GUI imports (`human_mouse.py`, `input_sender.py`, `anomaly_detector.py`, `resource_tracker.py`) behind lazy/injectable adapters so all unit tests and offline pipelines run cleanly in a headless Linux/cloud sandbox.",
+    "NEVER read, inject, or patch live BlueStacks or Clash of Clans process memory. Native `libg.so` simulation runs strictly offline in WSL2/Linux Docker or an offline Android x86-64 VM over ADB.",
+    "NEVER hardcode or fabricate missing Supercell GlobalIDs, APK hashes, troop stats, battle modifier numbers, or trained model weights. Extract real tables deterministically via `NathanNT/tools/game-data/` when the APK is supplied, or mark those steps `BLOCKED` with exact setup instructions for the user.",
+    "NEVER commit secrets or oversized binaries (`telegram_config.json`, `.env`, API keys, `*.apk`, `*.so`, `*.tar`, `*.tar.gz`, `*.pt`, `*.onnx`, `*.mlmodel`). Respect `.gitignore`.",
+    "Lock onto ONE single meta Ranked army in `ranked_rl/configs/locked_army.json` until Phases 0-8 pass validation."
   ],
-  "environment_context": {
-    "os": "Windows",
-    "workspace_root": "c:\\Users\\91980\\Desktop\\bluestacks",
-    "cpu": "12th Gen Intel Core i5-1235U (10C/12T)",
-    "ram_gb": 15.7,
-    "gpu": "Intel Iris Xe Graphics (integrated, no CUDA)",
-    "wsl2_and_docker_installed": true,
-    "compute_strategy": "Run data prep, CV testing, baseline search, compact neuroevolution (`~13k` weights), and inference locally. Generate cloud-ready packaging/scripts for `Vast.ai` / RunPod CUDA GPU training for full spatial PPO."
+  "repo_file_map": {
+    "do_not_modify": {
+      "autoclicker.py": "Existing macro engine & UI",
+      "main_brain.py": "Existing main brain orchestrator",
+      "fresh_brain/": "Existing 24/7 single-account manager (`engine.py`, `brain_sequencer.py`, `raw_collector.py`, `os_clock.py`, `flow_map.py`, `ui.py`)",
+      "brain/": "Existing evaluator/memory/clock (`upgrade_evaluator.py`, `priority_manager.py`, `clock.py`, `dual_brain.py`, `memory.py`)",
+      "hand/": "Existing motor layer (`capture.py`, `mouse_driver.py`, `sequence_runner.py`, `village_extractor.py`, `window_manager.py`, `account_switcher.py`, `clipboard.py`)",
+      "home_village/": "Existing scanners (`loot_scanner.py`, `base_scanner.py`, `decision_engine.py`, `storage_reader.py`)",
+      "sequences/": "Existing calibrated `.json` abilities & macros",
+      "templates/": "Existing OpenCV UI/wall PNG templates",
+      "requirements.txt": "Root dependencies (keep untouched)"
+    },
+    "read_only_reusable_interfaces": {
+      "human_mouse.py": [
+        "wind_mouse_path",
+        "move_human",
+        "move_with_overshoot",
+        "fitts_law_duration",
+        "lognormal_delay",
+        "gaussian_jitter",
+        "drag_with_curve"
+      ],
+      "input_sender.py": [
+        "get_screen_size",
+        "get_cursor_pos",
+        "set_cursor_pos",
+        "mouse_down",
+        "mouse_up",
+        "send_click",
+        "send_double_click",
+        "send_right_click",
+        "send_key_esc",
+        "send_hotkey_ctrl_minus",
+        "send_hotkey_ctrl_plus",
+        "send_mouse_wheel",
+        "send_custom_hotkey"
+      ],
+      "anomaly_detector.py": [
+        "find_bluestacks_window",
+        "get_window_rect",
+        "get_bluestacks_rect",
+        "is_bluestacks_running",
+        "check_bluestacks_focus",
+        "focus_bluestacks_window",
+        "check_screen_bounds",
+        "get_pixel_color",
+        "rgb_to_hsv",
+        "sample_patch_dominant_color",
+        "beep_warning",
+        "beep_critical",
+        "beep_info",
+        "beep_success"
+      ],
+      "resource_tracker.py": [
+        "capture_screen_rect",
+        "read_resource_numbers"
+      ],
+      "hand/capture.py": [
+        "ScreenCapture"
+      ],
+      "home_village/loot_scanner.py": [
+        "RaidLootScanner",
+        "recognize_digit_patch"
+      ],
+      "home_village/base_scanner.py": [
+        "BaseLayoutScanner"
+      ],
+      "config/village_raw_data.json": "Ground-truth player village JSON fixture (used by `village_raw_adapter.py` and `bench_vision.py`)",
+      "coc_game_data.json": "Existing 199-entity Fandom-scraped DB (known missing IDs documented in blueprint; do not overwrite)"
+    },
+    "specs_and_docs": {
+      "docs/RANKED_RL_AI_MASTER_BLUEPRINT.md": "Authoritative full specification (Phases 0-8, 55-class taxonomy, schemas, gates, risks)",
+      "docs/RANKED_RL_AI_AGENT_PROMPT.json": "This prompt file",
+      ".gitignore": "Already excludes secrets, RDP files, logs, snapshots, weights, APKs, checkpoints, and `external/`"
+    },
+    "target_new_files_to_create": [
+      "ranked_rl/README.md",
+      "ranked_rl/requirements.txt",
+      "ranked_rl/.env.example",
+      "ranked_rl/configs/locked_army.json",
+      "ranked_rl/configs/ranked_profile.json",
+      "ranked_rl/data/sync_apk_db.py",
+      "ranked_rl/data/army_sync.py",
+      "ranked_rl/data/village_raw_adapter.py",
+      "ranked_rl/vision/calibrate_diamond.py",
+      "ranked_rl/vision/id_adapter.py",
+      "ranked_rl/vision/parse_base.py",
+      "ranked_rl/vision/deploy_mask.py",
+      "ranked_rl/vision/trap_prior.py",
+      "ranked_rl/vision/live_tracker.py",
+      "ranked_rl/sim/engine_client.py",
+      "ranked_rl/sim/modifiers.py",
+      "ranked_rl/sim/robust_eval.py",
+      "ranked_rl/sim/gym_env.py",
+      "ranked_rl/brain/planner_search.py",
+      "ranked_rl/brain/neuro_policy.py",
+      "ranked_rl/brain/ppo_trainer.py",
+      "ranked_rl/runner/emergency_stop.py",
+      "ranked_rl/runner/executor.py",
+      "ranked_rl/runner/live_controller.py",
+      "ranked_rl/eval/bench_vision.py",
+      "ranked_rl/eval/bench_offline.py",
+      "ranked_rl/eval/bench_fc_replay.py",
+      "ranked_rl/tests/test_id_adapter.py",
+      "ranked_rl/tests/test_homography_and_mask.py",
+      "ranked_rl/tests/test_trap_prior.py",
+      "ranked_rl/tests/test_robust_eval.py",
+      "ranked_rl/tests/test_gym_env_smoke.py",
+      "ranked_rl/tests/test_executor_dry_run.py",
+      "ranked_rl/RESULTS.md"
+    ]
   },
-  "reusable_local_modules_read_only": {
-    "human_mouse.py": [
-      "wind_mouse_path",
-      "move_human",
-      "move_with_overshoot",
-      "fitts_law_duration",
-      "lognormal_delay",
-      "gaussian_jitter",
-      "drag_with_curve"
-    ],
-    "input_sender.py": [
-      "get_screen_size",
-      "get_cursor_pos",
-      "set_cursor_pos",
-      "mouse_down",
-      "mouse_up",
-      "send_click",
-      "send_double_click",
-      "send_right_click",
-      "send_key_esc",
-      "send_hotkey_ctrl_minus",
-      "send_hotkey_ctrl_plus",
-      "send_mouse_wheel",
-      "send_custom_hotkey"
-    ],
-    "anomaly_detector.py": [
-      "find_bluestacks_window",
-      "get_window_rect",
-      "get_bluestacks_rect",
-      "is_bluestacks_running",
-      "check_bluestacks_focus",
-      "focus_bluestacks_window",
-      "check_screen_bounds",
-      "get_pixel_color",
-      "rgb_to_hsv",
-      "sample_patch_dominant_color",
-      "beep_warning",
-      "beep_critical",
-      "beep_info",
-      "beep_success"
-    ],
-    "resource_tracker.py": [
-      "capture_screen_rect",
-      "read_resource_numbers"
-    ],
-    "home_village/loot_scanner.py": [
-      "RaidLootScanner",
-      "recognize_digit_patch"
-    ],
-    "ground_truth_fixture": "config/village_raw_data.json"
+  "target_runtime_split": {
+    "builder_environment": "Remote/cloud repo environment (likely Linux, no BlueStacks, possibly no CoC APK 19.32.4). Build all modules cleanly with mock/fake simulation backends for unit tests and clear CLI scripts for assets the user supplies locally.",
+    "user_windows_execution_host": "Windows + BlueStacks + WSL2/Docker (`12th Gen Intel i5-1235U`, `15.7 GB RAM`, `Intel Iris Xe` — no local CUDA GPU). Runs inference, compact neuroevolution (`~13k` weights), and live `WindMouse` execution.",
+    "cloud_training_target": "Vast.ai / RunPod (multi-core CPU + NVIDIA CUDA GPU) for full spatial PPO training. Include reproducible launcher/packaging script."
   },
   "external_repositories_to_integrate": [
     {
       "repo": "NathanNT/clash-battle-engine",
-      "role": "Primary offline native simulation engine (`libg.so`, 16ms/tick, 512 units/tile), Ranked/Legend modifiers (`battle_modifiers.py`: legend_three, legend_two, legend_one, hard_mode), APK LZMA1 CSV data extractor (`tools/game-data/`), `CopyArmy` link parser (`armies.py`), `deployable()` mask (`attack_plan.py`), `studio_planner.py`/`studio_analysis.py` signals, isometric `iso()` formula (`viewer.js`), and `wall_progression.py`.",
-      "pin_warning": "Requires universal APK 19.32.4 (versionCode 190032005, SHA-256 99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0) + Android NDK r30 + Android 14 x86-64 Bionic rootfs."
+      "role": "Primary offline native sim engine (`libg.so`, 16ms/tick, 512 units/tile), Ranked/Legend modifiers (`battle_modifiers.py`: legend_three, legend_two, legend_one, hard_mode), APK LZMA1 CSV extractor (`tools/game-data/`), `CopyArmy` link parser (`armies.py`), `deployable()` mask (`attack_plan.py`), `studio_planner.py`/`studio_analysis.py` signals, isometric `iso()` formula (`viewer.js`), and `wall_progression.py`.",
+      "pin_warning": "Pinned to universal APK 19.32.4 (versionCode 190032005, SHA-256 99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0) + Android NDK r30 + Android 14 x86-64 Bionic rootfs."
     },
     {
       "repo": "DiVitoTommaso/Clash-Of-Clans-Ai",
       "role": "Pre-trained 44x44 vision weights (`ml/weights/rilevatore.pt`, `ml/weights/muri.pt`), constrained grid decoder (`ml/detect.py`, `ml/catalog.json` 55 classes incl. TH18/19), `sim/robust.js` p10 uncertainty evaluation (10 CC presets + wake-delay + +/-1 tile / +/-0.2s jitter), and `sim/engine/neuro.js` + `sim/neuro_cli.js` ~13k-weight neuroevolution policy with atomic checkpoints.",
-      "adaptation_note": "Italian naming/codes must be mapped via `ranked_rl/vision/id_adapter.py` to official Supercell GlobalIDs from `ranked_rl/data/game_database/`."
+      "adaptation_note": "Map Italian naming/codes via `ranked_rl/vision/id_adapter.py` to official Supercell GlobalIDs from `ranked_rl/data/game_database/`."
     },
     {
       "repo": "JawadAhmadKhan04/COC",
@@ -124,14 +188,14 @@
   "execution_phases": [
     {
       "phase": 0,
-      "name": "Environment & Native Sim Gate",
+      "name": "Scaffold & Runtime Check Scripts",
       "deliverables": [
-        "ranked_rl/.venv",
+        "ranked_rl/README.md",
         "ranked_rl/requirements.txt",
         "ranked_rl/.env.example",
-        "WSL2 Docker runtime setup script"
+        "WSL2/Linux Docker runtime check & verify_reference wrapper"
       ],
-      "verification_gate": "Verify reference battle returns 3 stars, 100%, finalTick 1316 on 3 runs via verify_reference.py (plus TH19 Archer TH variant check). If APK 19.32.4 / NDK r30 / Bionic rootfs absent, report BLOCKED clearly and proceed only with APK-independent modules."
+      "verification_gate": "Repo scaffold compiles and unit tests run in headless Python without Windows-only imports. Clearly mark native `libg.so` verification BLOCKED until user supplies APK 19.32.4, NDK r30, and Bionic rootfs."
     },
     {
       "phase": 1,
@@ -143,7 +207,7 @@
         "ranked_rl/configs/locked_army.json",
         "ranked_rl/configs/ranked_profile.json"
       ],
-      "verification_gate": "Verify missing root IDs (1000106, 12000020, 93000000-93000003, 90000062-90000063, 32 buildings2, 4 traps2) are resolved from APK CSV tables, and `village_raw_adapter.py` validates against NathanNT replay schema."
+      "verification_gate": "Unit tests verify LZMA1 CSV header parsing, CopyArmy URL decoding, and `village_raw_adapter.py` conversion of `config/village_raw_data.json` into NathanNT defender doc format. Document exact missing root IDs (1000106, 12000020, 93000000-93000003, 90000062-90000063, 32 buildings2, 4 traps2) resolved once APK is provided."
     },
     {
       "phase": 2,
@@ -153,9 +217,11 @@
         "ranked_rl/vision/id_adapter.py",
         "ranked_rl/vision/parse_base.py",
         "ranked_rl/vision/deploy_mask.py",
-        "ranked_rl/eval/bench_vision.py"
+        "ranked_rl/eval/bench_vision.py",
+        "ranked_rl/tests/test_id_adapter.py",
+        "ranked_rl/tests/test_homography_and_mask.py"
       ],
-      "verification_gate": "All 55 DiVitoTommaso classes map cleanly to official GlobalIDs (no guessed IDs). Zero illegal red-zone deployable tiles. Benchmark F1 and inference latency (< 3s) on real BlueStacks screenshots vs `config/village_raw_data.json`."
+      "verification_gate": "All 55 DiVitoTommaso classes have explicit entries in `id_adapter.py` (no guessed GlobalIDs; unresolved IDs read dynamically from `ranked_rl/data/game_database/`). Homography round-trip & red-edge flood-fill tests pass with zero illegal deployable tiles."
     },
     {
       "phase": 3,
@@ -164,7 +230,7 @@
         "ranked_rl/vision/trap_prior.py",
         "ranked_rl/tests/test_trap_prior.py"
       ],
-      "verification_gate": "Exact known layout skeleton matches with Procrustes similarity > 0.90; generated traps never overlap buildings/walls or exceed TH trap caps; includes 10 defensive CC presets from `sim/robust.js`."
+      "verification_gate": "Exact known layout skeleton matches with Procrustes similarity > 0.90; generated traps never overlap buildings/walls or exceed TH trap caps; includes all 10 defensive CC presets from `sim/robust.js`."
     },
     {
       "phase": 4,
@@ -175,7 +241,7 @@
         "ranked_rl/sim/robust_eval.py",
         "ranked_rl/tests/test_robust_eval.py"
       ],
-      "verification_gate": "Confirm `legend_three`, `legend_two`, `legend_one`, and `hard_mode` modifiers apply cleanly in ReplayPool, and `robust_eval.py` reports mean, p10 destruction, 2-star %, and 3-star % across CC/trap/timing/position jitter."
+      "verification_gate": "Support pluggable mock backend for headless CI plus real `ReplayPool` backend for WSL2 Docker. Confirm `legend_three`, `legend_two`, `legend_one`, `hard_mode` profile wiring and `p10` destruction/star aggregation across CC/trap/timing/position jitter."
     },
     {
       "phase": 5,
@@ -184,7 +250,7 @@
         "ranked_rl/sim/gym_env.py",
         "ranked_rl/tests/test_gym_env_smoke.py"
       ],
-      "verification_gate": "Verify Dict observation (`grid` (C,50,50) + `global`), strict action masking, reward shaping (HP delta + key defense bonus + star/100% terminal bonus - overlap/early-revive/unused-hero-ability penalties), and Stage 1 (known) vs Stage 2 (domain-randomized traps/CC + fog-of-war channel) rollout determinism."
+      "verification_gate": "Verify Dict observation (`grid` (C,50,50) + `global`), strict action masking, reward shaping (HP delta + key defense bonus + star/100% terminal bonus - overlap/early-revive/unused-hero-ability penalties), and Stage 1 (known) vs Stage 2 (domain-randomized traps/CC + fog-of-war channel) rollout smoke tests."
     },
     {
       "phase": 6,
@@ -195,7 +261,7 @@
         "ranked_rl/brain/ppo_trainer.py",
         "ranked_rl/eval/bench_offline.py"
       ],
-      "verification_gate": "Build and benchmark in order: (1) `planner_search.py` baseline, (2) resumable `neuro_policy.py` (~13k weights, atomic checkpoints) trained locally, (3) CUDA-ready `ppo_trainer.py` with Vast.ai launcher docs/script. Compare Stage 1 vs Stage 2 on unseen held-out bases using `p10` destruction."
+      "verification_gate": "Verify planner_search baseline, atomic checkpoint save/resume in `neuro_policy.py` (~13k weights), and forward/backward + action-masked PPO step test in `ppo_trainer.py` plus Vast.ai CUDA launch script."
     },
     {
       "phase": 7,
@@ -207,22 +273,22 @@
         "ranked_rl/runner/live_controller.py",
         "ranked_rl/tests/test_executor_dry_run.py"
       ],
-      "verification_gate": "Verify dry-run mode logs planned WindMouse moves, hero HP bar triggers, CC/Tesla/Tornado reactions, rubble confirmation, troop consumption checks, and F12 emergency stop without sending unintended live clicks. Total scout-to-first-drop budget < 8-10s (inside 30s Ranked timer)."
+      "verification_gate": "Dry-run tests pass headlessly without Win32 GUI access, verifying injectable `human_mouse.py` / `input_sender.py` adapter calls, hero HP bar triggers, CC/Tesla/Tornado reactions, rubble confirmation, troop consumption checks, F12 emergency stop, and < 8-10s scout budget."
     },
     {
       "phase": 8,
-      "name": "Evaluation & Friendly Challenge First Rollout",
+      "name": "Evaluation Harness & User Hand-Off Checklist",
       "deliverables": [
         "ranked_rl/eval/bench_fc_replay.py",
         "ranked_rl/RESULTS.md"
       ],
-      "verification_gate": "Log empirical offline + live Friendly Challenge results (stars, %, sim-vs-live delta, CV error cases, scout latency). STOP and present findings for user sign-off before enabling live Ranked Mode."
+      "verification_gate": "Record all executed test commands, exit codes, and clearly distinguish mock-verified code from live/APK-blocked benchmarks. Provide step-by-step Windows/WSL2 commands for the user to run G0->G4 (Friendly Challenges first) before ever enabling live Ranked Mode."
     }
   ],
   "testing_and_evidence_rules": [
     "Run fresh pytest/unittest verification after every phase and record exact command, exit code, and summarized output.",
-    "Never claim a target win rate, 3-star percentage, or live parity without measured output logs in `ranked_rl/RESULTS.md`.",
-    "Separate observed measurements from assumptions; keep all functions minimal, readable, typed, and well-scoped."
+    "Never claim a target win rate, 3-star percentage, or live parity without measured output logs from the real native `libg.so` engine in `ranked_rl/RESULTS.md`.",
+    "Keep PR/commits focused purely on `ranked_rl/` and `docs/`; leave all existing root automation files untouched."
   ],
-  "expected_first_action": "Read `docs/RANKED_RL_AI_MASTER_BLUEPRINT.md`, inspect current local prerequisites (WSL2 Docker, APK 19.32.4 availability, NDK r30, Bionic rootfs, `config/village_raw_data.json`), present a concise Phase 0 status report showing READY vs BLOCKED items, and wait for confirmation before downloading large weights or running live BlueStacks inputs."
+  "expected_first_action": "Clone/open `https://github.com/Ayush-Dayal-08/clash-of-clan-RL-model` (branch `main`), read `docs/RANKED_RL_AI_MASTER_BLUEPRINT.md` and `repo_file_map`, list which root interfaces are verified present and which external artifacts (APK 19.32.4, NDK r30, Bionic rootfs, `rilevatore.pt`, `muri.pt`) must be supplied outside the repo, then begin Phase 0 + Phase 1 implementation using repo-relative paths and mock-safe unit tests."
 }

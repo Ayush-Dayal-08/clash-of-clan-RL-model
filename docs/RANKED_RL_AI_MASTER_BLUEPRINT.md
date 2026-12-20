@@ -1,7 +1,7 @@
 # Master Blueprint: Standalone Ranked Mode RL AI (`ranked_rl/`)
 
 > **Status:** Complete Engineering Specification & Build Plan (Phase 0–8)  
-> **Host Project:** `c:\Users\91980\Desktop\bluestacks`  
+> **Repository:** `https://github.com/Ayush-Dayal-08/clash-of-clan-RL-model` (branch `main`, repo root `.`)  
 > **Non-Negotiable Rule:** **`autoclicker.py`, `fresh_brain/`, and existing macro abilities remain 100% untouched.** Everything in this blueprint lives inside a brand-new standalone package (`ranked_rl/`) and only *reuses* the existing Windows hardware/window helpers.  
 > **Last Verified Against Live Repos & Local Codebase:** `2026-12-20`
 
@@ -420,7 +420,7 @@ Build **in this exact order** so you get measurable results fast before spending
 
 ## 11. Git / GitHub Upload Safety Checklist (Root Repo Pre-Flight)
 
-Before pushing `c:\Users\91980\Desktop\bluestacks` to GitHub:
+Before pushing this repository to GitHub:
 1. Ensure `.gitignore` excludes: `telegram_config.json`, `.env`, `*.env`, `config/accounts.json`, `_last_clipboard_dump.json`, `logs/`, `_snapshots/`, `snapshots/`, `rdp_dual_session/`, `ranked_rl/data/external_weights/`, `ranked_rl/brain/checkpoints/`, `*.apk`, `*.tar`, `*.tar.gz`, `*.so`, `*.pt`, `*.onnx`, `external/`.
 2. Rotate your Telegram bot token immediately if `telegram_config.json` was ever pushed anywhere previously.
 3. Configure a GitHub remote (`git remote add origin https://github.com/<USER>/<REPO>.git`) — note: this workspace currently has **no remote configured** and `gh` CLI is not installed.
