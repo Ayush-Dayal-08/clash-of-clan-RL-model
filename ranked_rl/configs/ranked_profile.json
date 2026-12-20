@@ -1,0 +1,75 @@
+{
+  "schema": "ranked_rl/ranked_profile/1",
+  "description": "Active runtime profile for Ranked Mode: battle modifier wiring, scout/combat timing budgets, robust evaluation and reward shaping. Values are the blueprint's engineering specifications (docs/RANKED_RL_AI_MASTER_BLUEPRINT.md Phase 5/7); game-data numbers (modifier multipliers, troop stats) are never stored here -- they load from the APK-derived game database.",
+  "battle_modifier": {
+    "active": "none",
+    "allowed": ["none", "hard_mode", "legend_one", "legend_two", "legend_three"],
+    "multiplier_source": "ranked_rl/data/game_database/battle_modifiers/ (APK 19.32.4 tables via sync_apk_db.py)",
+    "note": "Switch active to legend_three/legend_two/legend_one only after G0-G4 pass. While the game database is absent, modifiers.py reports BLOCKED instead of using invented multipliers."
+  },
+  "scout": {
+    "window_seconds": 30,
+    "first_drop_target_seconds": 8,
+    "plan_budget_seconds": [4.0, 8.0],
+    "parse_budget_seconds": 2.0,
+    "budgets": {
+      "capture_seconds": 0.1,
+      "parse_base_seconds": [0.3, 1.5],
+      "deploy_mask_seconds": 0.1,
+      "trap_prior_seconds": 0.05,
+      "planner_search_seconds": [2.0, 5.0]
+    }
+  },
+  "combat": {
+    "poll_interval_ms": 250,
+    "poll_range_ms": [200, 500],
+    "battle_seconds": 180,
+    "track_signals": ["hero_hp_bars", "cc_emergence", "tesla_pop", "tornado_swirl", "pack_centroid", "rubble_confirmation"],
+    "hero_ability_hp_threshold": 0.35,
+    "rubble_confirm_pixels": 32,
+    "troop_consumption_verify": true
+  },
+  "robust_eval": {
+    "runs_live": 24,
+    "runs_live_range": [16, 32],
+    "runs_offline": 100,
+    "seed": 11,
+    "drop_jitter_tiles": 1.0,
+    "timing_jitter_seconds": 0.2,
+    "wake_delay_jitter_seconds": [0.0, 1.2],
+    "primary_score": "p10_destruction",
+    "defenses_wake_jittered": ["CN", "AT", "MO", "AD", "WZ", "TE", "XB", "IT", "SS", "MN", "MA", "RI", "FS", "MG", "SW", "FC", "RT", "BH", "CS", "EA"]
+  },
+  "reward": {
+    "dense_hp_delta": 1.0,
+    "key_defense_bonus": 0.10,
+    "key_defense_bonus_range": [0.05, 0.15],
+    "terminal_star": 0.33,
+    "terminal_full_destruction": 0.50,
+    "terminal_time_margin": 0.10,
+    "penalty_overlapping_spell": -0.03,
+    "penalty_early_revive": -0.05,
+    "penalty_hero_unused_ability": -0.08,
+    "penalty_invalid_command": -0.05
+  },
+  "decision_cadence": {
+    "deploy_phase_ticks": [15, 25],
+    "cleanup_phase_ticks": [30, 60]
+  },
+  "safety": {
+    "emergency_stop_hotkey": "f12",
+    "require_bluestacks_focus": true,
+    "require_screen_bounds": true,
+    "never_read_live_memory": true,
+    "humanize_input": "root human_mouse.py wind_mouse_path + gaussian_jitter + lognormal_delay",
+    "live_mode_requires_gate": "g5",
+    "log_every_decision": true
+  },
+  "gates": {
+    "g1_building_f1_min": 0.90,
+    "g1_wall_f1_min": 0.85,
+    "g1_scout_to_grid_seconds_max": 3.0,
+    "g0_reference": { "stars": 3, "destruction": 100, "final_tick": 1316, "consecutive_runs": 3 },
+    "g5_scout_latency_max_seconds": 10
+  }
+}

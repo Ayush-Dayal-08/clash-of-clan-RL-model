@@ -1,0 +1,179 @@
+{
+  "schema": "ranked_rl/locked_army/1",
+  "name": "TH17 Root Rider Ground Meta (locked)",
+  "locked": true,
+  "lock_note": "Blueprint hard constraint: exactly ONE meta Ranked army is locked until Phases 0-8 pass validation. Composition counts are a strategy choice; housing-space capacity is verified from the APK characters.csv HousingSpace + army-camp capacity tables at gate G0/G1 (never fabricated here).",
+  "capacity_check": "BLOCKED pending APK game database (ranked_rl/data/sync_apk_db.py)",
+  "town_hall_level": 17,
+  "player_levels_source": "config/village_raw_data.json",
+  "units": [
+    {
+      "id": 4000110,
+      "name": "Root Rider",
+      "level": 3,
+      "count": 5,
+      "role": "main_tank_dps",
+      "level_source": "player_raw"
+    },
+    {
+      "id": 4000053,
+      "name": "Yeti",
+      "level": 3,
+      "count": 4,
+      "role": "tank_support",
+      "level_source": "player_raw"
+    },
+    {
+      "id": 4000007,
+      "name": "Healer",
+      "level": 10,
+      "count": 4,
+      "role": "sustain",
+      "level_source": "player_raw"
+    },
+    {
+      "id": 4000095,
+      "name": "Electro Titan",
+      "level": 1,
+      "count": 2,
+      "role": "tank_ability",
+      "level_source": "player_raw"
+    },
+    {
+      "id": 4000004,
+      "name": "Wall Breaker",
+      "level": 7,
+      "count": 8,
+      "role": "wall_opening",
+      "level_source": "player_raw"
+    },
+    {
+      "id": 4000001,
+      "name": "Archer",
+      "level": 8,
+      "count": 12,
+      "role": "funnel",
+      "level_source": "player_raw"
+    }
+  ],
+  "spells": [
+    {
+      "id": 26000002,
+      "name": "Rage Spell",
+      "level": 5,
+      "count": 2,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 26000005,
+      "name": "Freeze Spell",
+      "level": 6,
+      "count": 2,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 26000009,
+      "name": "Poison Spell",
+      "level": 3,
+      "count": 1,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 26000010,
+      "name": "Earthquake Spell",
+      "level": 5,
+      "count": 4,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 26000035,
+      "name": "Invisibility Spell",
+      "level": 4,
+      "count": 2,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 26000070,
+      "name": "Overgrowth Spell",
+      "level": 3,
+      "count": 1,
+      "level_source": "player_raw"
+    }
+  ],
+  "heroes": [
+    {
+      "id": 28000000,
+      "name": "Barbarian King",
+      "level": 42,
+      "pet": null,
+      "equipment": null,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 28000001,
+      "name": "Archer Queen",
+      "level": 65,
+      "pet": null,
+      "equipment": null,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 28000002,
+      "name": "Grand Warden",
+      "level": 52,
+      "pet": null,
+      "equipment": null,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 28000004,
+      "name": "Royal Champion",
+      "level": 35,
+      "pet": null,
+      "equipment": null,
+      "level_source": "player_raw"
+    },
+    {
+      "id": 28000006,
+      "name": "Minion Prince",
+      "level": 30,
+      "pet": null,
+      "equipment": null,
+      "level_source": "player_raw"
+    }
+  ],
+  "siege": {
+    "id": 4000087,
+    "name": "Log Launcher",
+    "level": 5,
+    "garrison": [],
+    "level_source": "player_raw"
+  },
+  "castle": {
+    "units": [],
+    "spells": [],
+    "note": "attacker CC troops optional; defending-CC uncertainty is handled by the 10 robust_eval presets, not by this block"
+  },
+  "pets_available": [
+    {
+      "id": 73000003,
+      "name": "Unicorn",
+      "level": 10
+    },
+    {
+      "id": 73000009,
+      "name": "Frosty",
+      "level": 4
+    },
+    {
+      "id": 73000010,
+      "name": "Spirit Fox",
+      "level": 10
+    }
+  ],
+  "equipment_loadout": {
+    "status": "BLOCKED",
+    "note": "village_raw_data.json lists the 43-item equipment inventory, not the per-hero loadout; the live loadout resolves via data/army_sync.py --live (coc.py) or manual entry before native training."
+  },
+  "id_provenance": "All GlobalIDs above exist in the root coc_game_data.json (199-entity DB) and match the player's config/village_raw_data.json entries; levels are the player's real levels."
+}
