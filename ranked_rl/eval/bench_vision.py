@@ -21,7 +21,7 @@ reported as BLOCKED until the weights exist.
 Usage (repo root)::
 
     python ranked_rl/eval/bench_vision.py --layout fixture.json --backend synthetic
-    python ranked_rl/eval/bench_vision.py --screenshots shots/ \
+    python ranked_rl/eval/bench_vision.py --screenshots shots/ \\
         --ground-truth config/village_raw_data.json --backend divito
 """
 
