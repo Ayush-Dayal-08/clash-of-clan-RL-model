@@ -80,9 +80,10 @@ def main() -> int:
         return BLOCKED_EXIT
 
     script = paths.NATHANNT_DIR / "tools" / "clash-replay" / "verify_reference.py"
+    resident_runtime = ["--resident-runtime", str(paths.bionic_tar_path())] if paths.bionic_tar_path() else []
     command = [sys.executable, "-B", str(script),
                "--apk", str(paths.apk_path()),
-               *("--resident-runtime", str(paths.bionic_tar_path())) if paths.bionic_tar_path() else [],
+               *resident_runtime,
                *upstream_args]
     print("[verify_reference_wrapper] running:", " ".join(command))
     completed = subprocess.run(command)
