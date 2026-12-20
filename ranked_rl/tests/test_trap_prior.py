@@ -163,6 +163,7 @@ def test_trap_heatmap_shape_and_values():
     assert heat.shape == (constants.VISION_GRID, constants.VISION_GRID)
     assert 0.0 <= heat.min() and heat.max() <= 1.0 and heat.max() > 0.9
 
+
 # -------------------------------------------------------------------------------------
 # Defending CC presets (exact port of DiVitoTommaso sim/robust.js CASTLES)
 # -------------------------------------------------------------------------------------
