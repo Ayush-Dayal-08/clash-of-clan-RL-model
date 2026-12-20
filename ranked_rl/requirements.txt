@@ -1,0 +1,23 @@
+# ranked_rl/ isolated ML/CV dependencies.
+# The root requirements.txt stays untouched: this venv is separate by design.
+# Python 3.11+ required (NathanNT clash_sim.py baseline).
+
+# Core numerics / CV (mirror of root pins where overlapping)
+numpy>=2.0,<3
+opencv-python-headless>=4.10        # headless: servers use this; on Windows install opencv-python instead
+scipy>=1.14                        # Hungarian + Procrustes (trap priors)
+pillow>=10
+jsonschema==4.25.1                  # Phase 1 defender-document structural validation
+
+# RL stack
+gymnasium>=1.0                     # Phase 5 env (has its own numpy dep)
+torch>=2.4                         # Phase 6 PPO + optional vision inference; install CPU wheel locally:
+                                    #   pip install torch --index-url https://download.pytorch.org/whl/cpu
+                                    # full spatial PPO training belongs on a Vast.ai/RunPod CUDA host.
+
+# Optional detectors / cross-checks (install only when the assets exist locally)
+# ultralytics>=8.2                  # YOLOv8 fine-tune / Roboflow Clash-of-Clans-4 dataset
+# onnxruntime>=1.18                 # BurntBaseTeam coreml-yolov5 ONNX cross-check
+
+# Testing
+pytest>=8.0
