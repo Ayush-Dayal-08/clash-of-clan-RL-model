@@ -93,7 +93,7 @@ class EmergencyStop:
         if sys.platform != "win32":
             return True  # headless runs have no BlueStacks to focus
         from ranked_rl._root_seams import anomaly_detector  # noqa: PLC0415
-        return bool(anomaly_detector.check_bluestacks_focus())
+        return bool(anomaly_detector().check_bluestacks_focus())
 
     def _default_check_bounds(self, x: int, y: int) -> bool:
         if self._lazy_check_bounds is not None:
@@ -101,7 +101,7 @@ class EmergencyStop:
         if sys.platform != "win32":
             return True
         from ranked_rl._root_seams import anomaly_detector  # noqa: PLC0415
-        return bool(anomaly_detector.check_screen_bounds(x, y))
+        return bool(anomaly_detector().check_screen_bounds(x, y))
 
     # -- lifecycle ------------------------------------------------------------
     def arm(self) -> bool:

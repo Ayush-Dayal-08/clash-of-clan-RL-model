@@ -113,10 +113,18 @@ def test_bounds_guard_triggers_stop():
     assert stop.triggered and "bounds" in stop.reason
 
 
+def _ok_stop() -> emergency_stop.EmergencyStop:
+    return emergency_stop.EmergencyStop(check_focus=lambda: True,
+                                        check_bounds=lambda x, y: True)
+
+
 def test_default_adapters_refuse_on_linux():
     stop = emergency_stop.EmergencyStop()   # headless defaults: guards pass on Linux
     if sys.platform != "win32":
         assert stop.focus_ok() and stop.bounds_ok(10, 10)
+    else:
+        assert isinstance(stop._default_check_focus(), bool)
+        assert isinstance(stop._default_check_bounds(10, 10), bool)
 
 
 # -------------------------------------------------------------------------------------
@@ -124,7 +132,7 @@ def test_default_adapters_refuse_on_linux():
 # -------------------------------------------------------------------------------------
 def test_dry_run_executor_performs_zero_adapter_calls():
     adapters = FakeAdapters()
-    ex = executor.SafeExecutor(adapters=adapters, dry_run=True, seed=0)
+    ex = executor.SafeExecutor(adapters=adapters, stop=_ok_stop(), dry_run=True, seed=0)
     result = ex.execute_plan([
         {"kind": "troop", "id": 1, "x": 22, "y": 10, "count": 2, "t_seconds": 0.0},
         {"kind": "hero", "id": 2, "x": 20, "y": 8, "count": 1, "t_seconds": 0.05},
@@ -138,7 +146,7 @@ def test_dry_run_executor_performs_zero_adapter_calls():
 
 def test_live_executor_uses_humanized_adapter_sequence():
     adapters = FakeAdapters()
-    ex = executor.SafeExecutor(adapters=adapters, dry_run=False, seed=0)
+    ex = executor.SafeExecutor(adapters=adapters, stop=_ok_stop(), dry_run=False, seed=0)
     ex.screen = SCREEN
     ok = ex.click_tile(23, 23, _calibration(), kind="troop", count=1)
     assert ok
@@ -148,15 +156,14 @@ def test_live_executor_uses_humanized_adapter_sequence():
 
 
 def test_executor_without_adapters_raises_clearly():
-    ex = executor.SafeExecutor(adapters=None, dry_run=False)
+    ex = executor.SafeExecutor(adapters=None, stop=_ok_stop(), dry_run=False)
     with pytest.raises(executor.ExecutorUnavailable):
         ex.click_button("confirm_ok")
 
 
 def test_executor_stops_on_kill_switch():
     adapters = FakeAdapters()
-    stop = emergency_stop.EmergencyStop(check_focus=lambda: True,
-                                        check_bounds=lambda x, y: True)
+    stop = _ok_stop()
     ex = executor.SafeExecutor(adapters=adapters, stop=stop, dry_run=False, seed=0)
     ex.screen = SCREEN
     stop.trigger("hotkey f12")
@@ -166,7 +173,7 @@ def test_executor_stops_on_kill_switch():
 
 def test_badge_verification_hook_records_consumption():
     badges = []
-    ex = executor.SafeExecutor(adapters=FakeAdapters(), dry_run=True,
+    ex = executor.SafeExecutor(adapters=FakeAdapters(), stop=_ok_stop(), dry_run=True,
                                read_badge_count=lambda x, y: badges.append((x, y)) or 5)
     ex.screen = SCREEN
     ex.click_button("troop_slot_0", kind="troop")
@@ -240,7 +247,7 @@ def _controller(fake_capture, live_mode=False, gate=None):
     army = {"units": [{"id": 4000110, "name": "Root Rider", "level": 3, "count": 5}],
             "spells": [], "heroes": [{"id": 28000001, "name": "Archer Queen", "level": 65}],
             "siege": None}
-    ex = executor.SafeExecutor(adapters=FakeAdapters(), dry_run=True, seed=0)
+    ex = executor.SafeExecutor(adapters=FakeAdapters(), stop=_ok_stop(), dry_run=True, seed=0)
     ex.screen = SCREEN
     tracker = live_tracker.LiveTracker(fake_capture, screen=SCREEN, poll_interval=0.25)
     controller = live_controller.LiveController(
