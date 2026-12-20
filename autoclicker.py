@@ -27,6 +27,7 @@ import os
 import math
 import random
 import numpy as np
+from typing import Optional, Dict, Any, List
 
 from input_sender import (
     get_cursor_pos, set_cursor_pos, send_click, send_double_click,
@@ -186,6 +187,12 @@ HOTKEY_VERIFY_OPTIONS = [
 
 HOTKEY_PRESETS = [
     ("-- Quick Presets --", ""),
+    ("Up Arrow (↑)", "up"),
+    ("Down Arrow (↓)", "down"),
+    ("Left Arrow (←)", "left"),
+    ("Right Arrow (→)", "right"),
+    ("Ctrl + Up Arrow (Scroll Up)", "ctrl+up"),
+    ("Ctrl + Down Arrow (Scroll Down)", "ctrl+down"),
     ("Ctrl + Shift + 5 (BlueStacks Recent Apps)", "ctrl+shift+5"),
     ("Ctrl + Shift + 1 (BlueStacks Home Screen)", "ctrl+shift+1"),
     ("Ctrl + Shift + 2 (BlueStacks Back)", "ctrl+shift+2"),
@@ -249,7 +256,28 @@ class ClickAction:
                   max_scrolls=40,
                   village_mode="auto",
                   # Upgrade Specific Building
-                  target_building=""):
+                  target_building="",
+                  # Priority Upgrade Settings
+                  account_slot="auto",
+                  auto_open=True,
+                  # Setting / Describe Box Settings
+                  setting_query="720P | Smart Ratio | 5s",
+                  setting_strategy="auto",
+                  setting_click_target="center",
+                  # Two-Finger Pinch / Zoom Settings
+                  pinch_direction="zoom_out",
+                  pinch_method="auto",
+                  pinch_span=300,
+                  pinch_duration=0.35,
+                  pinch_x1=0,
+                  pinch_y1=0,
+                  pinch_x2=0,
+                  pinch_y2=0,
+                  # Recorded Gesture / Macro Replay Settings
+                  recorded_events=None,
+                  record_speed=1.0,
+                  record_include_keyboard=True,
+                  record_include_hover=True):
         self.x = x
         self.y = y
         self.delay_to_next = delay_to_next
@@ -315,6 +343,27 @@ class ClickAction:
         self.storage_limit_elixir = storage_limit_elixir
         self.storage_limit_dark_elixir = storage_limit_dark_elixir
         self.storage_rule = storage_rule
+        # Priority Upgrade Settings
+        self.account_slot = account_slot
+        self.auto_open = auto_open
+        # Setting / Describe Box Settings
+        self.setting_query = setting_query
+        self.setting_strategy = setting_strategy
+        self.setting_click_target = setting_click_target
+        # Two-Finger Pinch / Zoom Settings
+        self.pinch_direction = pinch_direction
+        self.pinch_method = pinch_method
+        self.pinch_span = pinch_span
+        self.pinch_duration = pinch_duration
+        self.pinch_x1 = pinch_x1
+        self.pinch_y1 = pinch_y1
+        self.pinch_x2 = pinch_x2
+        self.pinch_y2 = pinch_y2
+        # Recorded Gesture / Macro Replay Settings
+        self.recorded_events = [dict(ev) for ev in recorded_events] if recorded_events else []
+        self.record_speed = float(record_speed) if record_speed else 1.0
+        self.record_include_keyboard = bool(record_include_keyboard)
+        self.record_include_hover = bool(record_include_hover)
 
     def to_dict(self):
         d = vars(self).copy()
@@ -322,6 +371,8 @@ class ClickAction:
             d["reference_color"] = list(d["reference_color"])
         if d.get("pixel2_color") is not None:
             d["pixel2_color"] = list(d["pixel2_color"])
+        if d.get("recorded_events") is not None:
+            d["recorded_events"] = [dict(ev) for ev in d["recorded_events"]]
         return d
 
     @classmethod
@@ -346,7 +397,11 @@ class ClickAction:
             "raid_min_score", "raid_action_mode",
             "storage_limit_gold", "storage_limit_elixir", "storage_limit_dark_elixir", "storage_rule",
             "box_x1", "box_y1", "box_x2", "box_y2", "max_scrolls", "village_mode",
-            "target_building"
+            "target_building", "account_slot", "auto_open",
+            "setting_query", "setting_strategy", "setting_click_target",
+            "pinch_direction", "pinch_method", "pinch_span", "pinch_duration",
+            "pinch_x1", "pinch_y1", "pinch_x2", "pinch_y2",
+            "recorded_events", "record_speed", "record_include_keyboard", "record_include_hover"
         }
         filtered = {k: v for k, v in d.items() if k in valid_keys}
         return cls(**filtered)
@@ -1050,6 +1105,9 @@ class AutoClickerApp:
         self.pending_cycle_task = None
         self.last_village_summary = None
 
+        # Multi-Account Slot Tracking (Persistent across sessions)
+        self.current_account_slot = self._load_active_account_slot()
+
         # Settings
         self.human_mode = True
         self.movement_speed = 1.0
@@ -1081,7 +1139,7 @@ class AutoClickerApp:
         )
         self.step_label.pack(side="left", padx=10)
 
-        # ── Village Mode Switch (Home Village vs Builder Base) ──
+        # ── Village Mode Switch (Home Village vs Builder Base vs Common Work) ──
         self.mode_frame = tk.Frame(status_frame, bg="#d0d7de", bd=1, relief="solid")
         self.mode_frame.pack(side="left", padx=(6, 12))
 
@@ -1100,6 +1158,32 @@ class AutoClickerApp:
             cursor="hand2", command=lambda: self.set_village_mode("builder")
         )
         self.btn_mode_builder.pack(side="left")
+
+        self.btn_mode_common = tk.Button(
+            self.mode_frame, text="🌐 Common Work",
+            font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=2,
+            bg="#f0f0f0", fg="#444444", activebackground="#1976d2", activeforeground="#ffffff",
+            cursor="hand2", command=lambda: self.set_village_mode("common")
+        )
+        self.btn_mode_common.pack(side="left")
+
+        # ── Active Account Selector (Slot 1-5 with Live TH display) ──
+        self.account_frame = tk.Frame(status_frame, bg="#d0d7de", bd=1, relief="solid")
+        self.account_frame.pack(side="left", padx=(0, 10))
+
+        tk.Label(
+            self.account_frame, text=" 👤", font=("Segoe UI", 8), bg="#ffffff", fg="#333333"
+        ).pack(side="left")
+        self.account_var = tk.StringVar()
+        self.account_cb = ttk.Combobox(
+            self.account_frame,
+            textvariable=self.account_var,
+            state="readonly",
+            width=22
+        )
+        self.account_cb.pack(side="left")
+        self.account_cb.bind("<<ComboboxSelected>>", self._on_account_selected)
+        self._refresh_account_selector_options()
 
         ttk.Button(
             status_frame, text="📍 Mouse Tracker", command=self._toggle_tracker
@@ -1121,6 +1205,10 @@ class AutoClickerApp:
 
         ttk.Button(
             status_frame, text="🤖 Telegram", command=self._open_telegram_dialog
+        ).pack(side="right", padx=3)
+
+        ttk.Button(
+            status_frame, text="🎯 Priorities", command=self._open_priority_manager_dialog
         ).pack(side="right", padx=3)
 
         # ── Sequence List ──
@@ -1434,12 +1522,35 @@ class AutoClickerApp:
             type_str = a.click_type
             if a.click_type == "drag":
                 type_str = f"drag➔({getattr(a, 'drag_to_x', a.x)},{getattr(a, 'drag_to_y', a.y)})"
+            elif a.click_type in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom"):
+                p_dir = getattr(a, "pinch_direction", "zoom_out") or "zoom_out"
+                p_icon = "🤏" if p_dir == "zoom_out" else "👐"
+                p_name = "pinch_out(clamp)" if p_dir == "zoom_out" else "pinch_in(spread)"
+                p_method = getattr(a, "pinch_method", "auto") or "auto"
+                reps = a.repeat if a.repeat > 1 else 1
+                cx_str = f"({a.x},{a.y})" if (a.x > 0 or a.y > 0) else "(center)"
+                type_str = f"{p_icon} {p_name}➔{cx_str}[{p_method},x{reps}]"
+            elif a.click_type in ("record", "record_gesture", "replay_record", "macro_record"):
+                evs = getattr(a, "recorded_events", None) or []
+                spd = getattr(a, "record_speed", 1.0) or 1.0
+                reps = a.repeat if a.repeat > 1 else 1
+                if evs:
+                    dur = float(evs[-1].get("t", 0.0))
+                    type_str = f"🔴 record({len(evs)} ev, {dur:.1f}s, {spd:g}x, x{reps})"
+                else:
+                    type_str = "🔴 record(empty)"
             elif a.click_type == "zoom_out":
                 type_str = f"zoom_out(x{a.repeat})"
             elif a.click_type in ("find_wall_gold", "wall_gold", "cheapest_wall_gold", "wall_upgrade"):
                 type_str = "🪙 wall_gold"
             elif a.click_type in ("find_wall_elixir", "wall_elixir", "cheapest_wall_elixir"):
                 type_str = "🧪 wall_elixir"
+            elif a.click_type in ("upgrade_priority_building", "priority_building"):
+                type_str = "🔨 priority_building"
+            elif a.click_type in ("upgrade_priority_troop", "priority_troop"):
+                type_str = "🧪 priority_troop"
+            elif a.click_type in ("upgrade_priority_pet", "priority_pet"):
+                type_str = "🐾 priority_pet"
             elif a.click_type in ("record_info", "collect_info", "scan_info"):
                 bx1 = getattr(a, "box_x1", 0)
                 by1 = getattr(a, "box_y1", 0)
@@ -1450,7 +1561,7 @@ class AutoClickerApp:
                     bx2, by2 = a.drag_to_x, a.drag_to_y
                 sc = getattr(a, "max_scrolls", getattr(a, "repeat", 40)) or 40
                 vm = getattr(a, "village_mode", "auto")
-                v_tag = "[BB]" if vm == "builder" else ("[HV]" if vm == "home" else "")
+                v_tag = "[CW]" if vm in ("common", "daily", "work") else ("[BB]" if vm == "builder" else ("[HV]" if vm == "home" else ""))
                 v_space = f"{v_tag} " if v_tag else ""
                 if bx2 > bx1 and by2 > by1:
                     bw = bx2 - bx1
@@ -1467,7 +1578,7 @@ class AutoClickerApp:
                     bx1, by1 = a.x, a.y
                     bx2, by2 = a.drag_to_x, a.drag_to_y
                 vm = getattr(a, "village_mode", "auto")
-                v_tag = "[BB]" if vm == "builder" else ("[HV]" if vm == "home" else "")
+                v_tag = "[CW]" if vm in ("common", "daily", "work") else ("[BB]" if vm == "builder" else ("[HV]" if vm == "home" else ""))
                 v_space = f"{v_tag} " if v_tag else ""
                 if bx2 > bx1 and by2 > by1:
                     bw = bx2 - bx1
@@ -1485,7 +1596,7 @@ class AutoClickerApp:
                     bx1, by1 = a.x, a.y
                     bx2, by2 = a.drag_to_x, a.drag_to_y
                 vm = getattr(a, "village_mode", "auto")
-                v_tag = "[BB]" if vm == "builder" else ("[HV]" if vm == "home" else "")
+                v_tag = "[CW]" if vm in ("common", "daily", "work") else ("[BB]" if vm == "builder" else ("[HV]" if vm == "home" else ""))
                 v_space = f"{v_tag} " if v_tag else ""
                 if bx2 > bx1 and by2 > by1:
                     bw = bx2 - bx1
@@ -1508,6 +1619,33 @@ class AutoClickerApp:
                 type_str = "🏰 base_scan"
             elif a.click_type in ("read_home_storage", "read_my_loot", "home_storage_read"):
                 type_str = "🏠 read_home_storage"
+            elif a.click_type in ("read_code", "copy_code", "read_and_copy_code"):
+                bx1 = getattr(a, "box_x1", 0)
+                by1 = getattr(a, "box_y1", 0)
+                bx2 = getattr(a, "box_x2", 0)
+                by2 = getattr(a, "box_y2", 0)
+                if bx1 == 0 and bx2 == 0 and getattr(a, "drag_to_x", 0) > 0:
+                    bx1, by1 = a.x, a.y
+                    bx2, by2 = a.drag_to_x, a.drag_to_y
+                if bx2 > bx1 and by2 > by1:
+                    bw = bx2 - bx1
+                    bh = by2 - by1
+                    type_str = f"🔢 read_code➔Box({bx1},{by1})➔({bx2},{by2})[{bw}×{bh}]"
+                else:
+                    type_str = f"🔢 read_code➔Box({a.x},{a.y})"
+            elif a.click_type in ("setting", "setting_action", "settings"):
+                q = getattr(a, "setting_query", "720P") or "setting"
+                bx1 = getattr(a, "box_x1", 0)
+                bx2 = getattr(a, "box_x2", 0)
+                by1 = getattr(a, "box_y1", 0)
+                by2 = getattr(a, "box_y2", 0)
+                if bx1 == 0 and bx2 == 0 and getattr(a, "drag_to_x", 0) > 0:
+                    bx1, by1 = a.x, a.y
+                    bx2, by2 = a.drag_to_x, a.drag_to_y
+                if bx2 > bx1 and by2 > by1:
+                    type_str = f"⚙️ setting➔Box({bx1},{by1})➔\"{q}\""
+                else:
+                    type_str = f"⚙️ setting➔\"{q}\""
             elif a.click_type in ("none", "check_only"):
                 type_str = "check_only"
 
@@ -1724,10 +1862,11 @@ class AutoClickerApp:
         type_combo = ttk.Combobox(
             act_frame, textvariable=type_var,
             values=[
-                "left", "right", "double", "drag", "zoom_out", "read_loot",
+                "left", "right", "double", "drag", "pinch", "record", "zoom_out", "read_loot",
                 "find_wall_gold", "find_wall_elixir",
+                "upgrade_priority_building", "upgrade_priority_troop", "upgrade_priority_pet",
                 "upgrade a specific building", "capacity_trigger", "hotkey",
-                "raid_decision", "raid_loot_read", "base_scan", "read_home_storage", "none"
+                "raid_decision", "raid_loot_read", "base_scan", "read_home_storage", "read_code", "setting", "none"
             ],
             state="readonly", width=22
         )
@@ -2015,6 +2154,579 @@ class AutoClickerApp:
         key_ent.bind("<KeyRelease>", lambda e: _sync_str_from_checkboxes())
         hotkey_entry.bind("<KeyRelease>", lambda e: _sync_checkboxes_from_str(hotkey_var.get()))
 
+        # Quick 1-Click Arrow Buttons (↑, ↓, ←, →)
+        def _set_arrow(direction):
+            main_key_var.set(direction)
+            _sync_str_from_checkboxes()
+
+        ttk.Button(hk_mod_row, text="↑", width=2, command=lambda: _set_arrow("Up")).pack(side="left", padx=1)
+        ttk.Button(hk_mod_row, text="↓", width=2, command=lambda: _set_arrow("Down")).pack(side="left", padx=1)
+        ttk.Button(hk_mod_row, text="←", width=2, command=lambda: _set_arrow("Left")).pack(side="left", padx=1)
+        ttk.Button(hk_mod_row, text="→", width=2, command=lambda: _set_arrow("Right")).pack(side="left", padx=1)
+
+        # Allow pressing physical arrow keys directly in Key entry
+        def _on_entry_arrow(event):
+            key_name = event.keysym.lower()
+            if key_name in ("up", "down", "left", "right"):
+                main_key_var.set(key_name.capitalize())
+                _sync_str_from_checkboxes()
+                return "break"
+
+        key_ent.bind("<Up>", _on_entry_arrow)
+        key_ent.bind("<Down>", _on_entry_arrow)
+        key_ent.bind("<Left>", _on_entry_arrow)
+        key_ent.bind("<Right>", _on_entry_arrow)
+
+        # Pinch / Zoom Configuration Frame (Visible when Action Type is 'pinch')
+        pinch_frame = ttk.LabelFrame(tab1, text="🤏 Two-Finger Pinch / Zoom Setup (Clamp Inwards & Outward Motion)", padding=6)
+        pinch_frame.grid(row=3, column=0, columnspan=2, sticky="ew", pady=3)
+
+        # Coordinate Variables for Finger 1 & Finger 2
+        init_span = int(getattr(action, "pinch_span", 300) or 300)
+        init_f1_x = getattr(action, "pinch_x1", 0)
+        init_f1_y = getattr(action, "pinch_y1", 0)
+        init_f2_x = getattr(action, "pinch_x2", 0)
+        init_f2_y = getattr(action, "pinch_y2", 0)
+
+        # Smart fallback from existing action coordinates if not explicitly set
+        if init_f1_x <= 0 and init_f1_y <= 0:
+            if getattr(action, "x", 0) > 0 and getattr(action, "drag_to_x", 0) > 0:
+                init_f1_x = action.x
+                init_f1_y = action.y
+                init_f2_x = action.drag_to_x
+                init_f2_y = action.drag_to_y
+            elif getattr(action, "x", 0) > 0:
+                init_f1_x = max(0, action.x - init_span // 2)
+                init_f1_y = action.y
+                init_f2_x = action.x + init_span // 2
+                init_f2_y = action.y
+
+        pinch_x1_var = tk.StringVar(value=str(init_f1_x if init_f1_x > 0 else ""))
+        pinch_y1_var = tk.StringVar(value=str(init_f1_y if init_f1_y > 0 else ""))
+        pinch_x2_var = tk.StringVar(value=str(init_f2_x if init_f2_x > 0 else ""))
+        pinch_y2_var = tk.StringVar(value=str(init_f2_y if init_f2_y > 0 else ""))
+
+        pinch_dir_var = tk.StringVar(value=getattr(action, "pinch_direction", "zoom_out") or "zoom_out")
+        pinch_method_var = tk.StringVar(value=getattr(action, "pinch_method", "auto") or "auto")
+        pinch_span_var = tk.StringVar(value=str(init_span))
+        pinch_duration_var = tk.StringVar(value=str(getattr(action, "pinch_duration", 0.35) or 0.35))
+
+        # Row 1: Two Finger Positions
+        pf_row1 = ttk.Frame(pinch_frame)
+        pf_row1.pack(fill="x", pady=2)
+        ttk.Label(pf_row1, text="Finger 1 (X1, Y1):", font=("Segoe UI", 9, "bold")).pack(side="left")
+        f1_x_entry = ttk.Entry(pf_row1, textvariable=pinch_x1_var, width=5)
+        f1_x_entry.pack(side="left", padx=2)
+        f1_y_entry = ttk.Entry(pf_row1, textvariable=pinch_y1_var, width=5)
+        f1_y_entry.pack(side="left", padx=2)
+
+        def pick_f1():
+            dlg.grab_release()
+            dlg.withdraw()
+            def on_pick1(px, py):
+                pinch_x1_var.set(str(px))
+                pinch_y1_var.set(str(py))
+                _sync_span_and_center_from_fingers()
+                dlg.deiconify()
+                dlg.grab_set()
+                dlg.focus_force()
+            self.root.after(150, lambda: PositionPicker(self.root, on_pick1))
+
+        ttk.Button(pf_row1, text="📍 Pick F1", command=pick_f1).pack(side="left", padx=(2, 8))
+
+        ttk.Label(pf_row1, text="Finger 2 (X2, Y2):", font=("Segoe UI", 9, "bold")).pack(side="left")
+        f2_x_entry = ttk.Entry(pf_row1, textvariable=pinch_x2_var, width=5)
+        f2_x_entry.pack(side="left", padx=2)
+        f2_y_entry = ttk.Entry(pf_row1, textvariable=pinch_y2_var, width=5)
+        f2_y_entry.pack(side="left", padx=2)
+
+        def pick_f2():
+            dlg.grab_release()
+            dlg.withdraw()
+            def on_pick2(px, py):
+                pinch_x2_var.set(str(px))
+                pinch_y2_var.set(str(py))
+                _sync_span_and_center_from_fingers()
+                dlg.deiconify()
+                dlg.grab_set()
+                dlg.focus_force()
+            self.root.after(150, lambda: PositionPicker(self.root, on_pick2))
+
+        ttk.Button(pf_row1, text="📍 Pick F2", command=pick_f2).pack(side="left", padx=(2, 6))
+
+        def pick_both_fingers_drag():
+            dlg.grab_release()
+            dlg.withdraw()
+            def on_drag_picked(sx, sy, ex, ey):
+                pinch_x1_var.set(str(sx))
+                pinch_y1_var.set(str(sy))
+                pinch_x2_var.set(str(ex))
+                pinch_y2_var.set(str(ey))
+                _sync_span_and_center_from_fingers()
+                dlg.deiconify()
+                dlg.grab_set()
+                dlg.focus_force()
+            self.root.after(150, lambda: DragPicker(self.root, on_drag_picked))
+
+        ttk.Button(pf_row1, text="📐 Drag Both Fingers", command=pick_both_fingers_drag).pack(side="left", padx=2)
+
+        # Row 2: Sync from Describe Box or BlueStacks Center
+        pf_row2 = ttk.Frame(pinch_frame)
+        pf_row2.pack(fill="x", pady=2)
+
+        def sync_from_describe_box():
+            try:
+                bx1 = int(box_x1_var.get() or "0")
+                by1 = int(box_y1_var.get() or "0")
+                bx2 = int(box_x2_var.get() or "0")
+                by2 = int(box_y2_var.get() or "0")
+                if bx2 > bx1 and by2 > by1:
+                    cy = (by1 + by2) // 2
+                    pinch_x1_var.set(str(bx1 + 10))
+                    pinch_y1_var.set(str(cy))
+                    pinch_x2_var.set(str(bx2 - 10))
+                    pinch_y2_var.set(str(cy))
+                    _sync_span_and_center_from_fingers()
+                else:
+                    messagebox.showinfo("Describe Box", "Please set valid Box X1, Y1, X2, Y2 in the Record Info frame first.", parent=dlg)
+            except Exception as e:
+                messagebox.showerror("Error", f"Could not sync from box: {e}", parent=dlg)
+
+        ttk.Button(pf_row2, text="📦 Use Describe Box / Region", command=sync_from_describe_box).pack(side="left", padx=2)
+
+        def auto_center_bluestacks():
+            try:
+                from anomaly_detector import get_bluestacks_rect
+                rect = get_bluestacks_rect()
+                span_val = int(pinch_span_var.get() or "300")
+                if rect:
+                    cx = rect[0] + rect[2] // 2
+                    cy = rect[1] + rect[3] // 2
+                else:
+                    sw, sh = get_screen_size()
+                    cx, cy = sw // 2, sh // 2
+                half = span_val // 2
+                pinch_x1_var.set(str(cx - half))
+                pinch_y1_var.set(str(cy))
+                pinch_x2_var.set(str(cx + half))
+                pinch_y2_var.set(str(cy))
+                x_var.set(str(cx))
+                y_var.set(str(cy))
+                _update_pinch_info()
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to center on BlueStacks: {e}", parent=dlg)
+
+        ttk.Button(pf_row2, text="🖥️ Center on BlueStacks", command=auto_center_bluestacks).pack(side="left", padx=2)
+
+        midpoint_lbl = ttk.Label(pf_row2, text="", font=("Segoe UI", 9, "bold"), foreground="#2980b9")
+        midpoint_lbl.pack(side="left", padx=(8, 2))
+
+        # Row 3: Direction selection (Zoom Out / Clamp vs Zoom In / Spread)
+        pf_row3 = ttk.Frame(pinch_frame)
+        pf_row3.pack(fill="x", pady=2)
+        ttk.Label(pf_row3, text="Gesture / Action:", font=("Segoe UI", 9, "bold")).pack(side="left")
+        pinch_dir_combo = ttk.Combobox(
+            pf_row3, textvariable=pinch_dir_var,
+            values=["zoom_out", "zoom_in"],
+            state="readonly", width=12
+        )
+        pinch_dir_combo.pack(side="left", padx=(4, 6))
+
+        def _set_pinch_dir(d_val):
+            pinch_dir_var.set(d_val)
+            _update_pinch_info()
+
+        ttk.Button(pf_row3, text="🤏 Move Together Inwards (Zoom Out)", command=lambda: _set_pinch_dir("zoom_out")).pack(side="left", padx=2)
+        ttk.Button(pf_row3, text="👐 Move Outwards (Zoom In)", command=lambda: _set_pinch_dir("zoom_in")).pack(side="left", padx=2)
+
+        # Row 4: Method selection
+        pf_row4 = ttk.Frame(pinch_frame)
+        pf_row4.pack(fill="x", pady=2)
+        ttk.Label(pf_row4, text="Method:", font=("Segoe UI", 9, "bold")).pack(side="left")
+        pinch_method_combo = ttk.Combobox(
+            pf_row4, textvariable=pinch_method_var,
+            values=["auto", "ctrl_wheel", "bluestacks_keys", "hotkey", "touch"],
+            state="readonly", width=16
+        )
+        pinch_method_combo.pack(side="left", padx=(4, 6))
+        ttk.Label(pf_row4, text="💡 auto: BlueStacks Dual-Finger Arrow Zoom + Ctrl-Wheel (NO dragging, 100% reliable zoom)", font=("Segoe UI", 8, "italic"), foreground="#888888").pack(side="left")
+
+        # Row 5: Span & Duration controls
+        pf_row5 = ttk.Frame(pinch_frame)
+        pf_row5.pack(fill="x", pady=2)
+        ttk.Label(pf_row5, text="Span (px):").pack(side="left")
+        pinch_span_entry = ttk.Entry(pf_row5, textvariable=pinch_span_var, width=5)
+        pinch_span_entry.pack(side="left", padx=(2, 8))
+
+        ttk.Label(pf_row5, text="Stroke Speed (s):").pack(side="left")
+        pinch_dur_entry = ttk.Entry(pf_row5, textvariable=pinch_duration_var, width=5)
+        pinch_dur_entry.pack(side="left", padx=(2, 8))
+
+        # Row 6: Live Test & Summary Info
+        pf_row6 = ttk.Frame(pinch_frame)
+        pf_row6.pack(fill="x", pady=(4, 2))
+
+        def test_pinch_live():
+            """Physically executes the pinch/zoom motion live on screen right now so the user can verify."""
+            try:
+                x1 = int(pinch_x1_var.get() or "0")
+                y1 = int(pinch_y1_var.get() or "0")
+                x2 = int(pinch_x2_var.get() or "0")
+                y2 = int(pinch_y2_var.get() or "0")
+                f1_pt = (x1, y1) if (x1 > 0 or y1 > 0) else None
+                f2_pt = (x2, y2) if (x2 > 0 or y2 > 0) else None
+                cx = int(x_var.get() or "0")
+                cy = int(y_var.get() or "0")
+                d_val = pinch_dir_var.get()
+                m_val = pinch_method_var.get()
+                span_val = int(pinch_span_var.get() or "300")
+                dur_val = float(pinch_duration_var.get() or "0.35")
+                reps = max(1, int(repeat_var.get() or "1"))
+            except Exception as ex:
+                messagebox.showerror("Invalid Input", f"Invalid parameters for pinch gesture:\n{ex}", parent=dlg)
+                return
+
+            dlg.grab_release()
+            dlg.withdraw()
+
+            def do_live_pinch():
+                try:
+                    from anomaly_detector import focus_bluestacks_window
+                    focus_bluestacks_window()
+                except Exception:
+                    pass
+                time.sleep(0.15)
+                from pinch_engine import perform_pinch_zoom
+                res = perform_pinch_zoom(
+                    direction=d_val,
+                    method=m_val,
+                    f1=f1_pt,
+                    f2=f2_pt,
+                    cx=cx if cx > 0 else None,
+                    cy=cy if cy > 0 else None,
+                    span=span_val,
+                    duration_sec=dur_val,
+                    repeat=reps
+                )
+                dlg.deiconify()
+                dlg.grab_set()
+                dlg.focus_force()
+                used_c = res["center"]
+                used_f1 = res["f1"]
+                used_f2 = res["f2"]
+                d_name = "Pinch In / Move Together Inwards (Zoom Out)" if d_val == "zoom_out" else "Pinch Out / Move Outwards (Zoom In)"
+                touch_note = "✅ Injected" if res.get("touch_injected") else ("⚠️ Physical digitizer not active in session — used BlueStacks Multi-Touch Keys & Wheel" if not res.get("touch_supported", True) else "No")
+                messagebox.showinfo(
+                    "Pinch / Zoom Test Completed",
+                    f"✅ Successfully executed {d_name}!\n\n"
+                    f"• Finger 1: ({used_f1[0]}, {used_f1[1]})\n"
+                    f"• Finger 2: ({used_f2[0]}, {used_f2[1]})\n"
+                    f"• Midpoint / Center: ({used_c[0]}, {used_c[1]})\n"
+                    f"• Span: {res.get('span', span_val)} px\n"
+                    f"• Method Used: {m_val.upper()}\n"
+                    f"• BlueStacks Dual-Finger Arrow Keys: {'✅ Yes (Down/Up Arrow)' if res.get('arrow_keys_dispatched') else 'No'}\n"
+                    f"• Ctrl + Wheel: {'✅ Yes' if res.get('wheel_dispatched') else 'No'}\n"
+                    f"• Mouse Dragging: ❌ None (Zero Dragging)\n"
+                    f"• Physical Touch API: {touch_note}\n"
+                    f"• Repetitions: {reps} time(s)",
+                    parent=dlg
+                )
+
+            self.root.after(150, do_live_pinch)
+
+        btn_test_pinch = ttk.Button(pf_row6, text="🔍 Test Gesture Live (On Screen)", command=test_pinch_live)
+        btn_test_pinch.pack(side="left", padx=(0, 6))
+
+        pinch_info_lbl = ttk.Label(pf_row6, text="", font=("Consolas", 9, "bold"), foreground="#00aa66")
+        pinch_info_lbl.pack(side="left")
+
+        def _sync_span_and_center_from_fingers(*_):
+            try:
+                x1 = int(pinch_x1_var.get() or "0")
+                y1 = int(pinch_y1_var.get() or "0")
+                x2 = int(pinch_x2_var.get() or "0")
+                y2 = int(pinch_y2_var.get() or "0")
+                if (x1 > 0 or y1 > 0) and (x2 > 0 or y2 > 0) and (x1 != x2 or y1 != y2):
+                    dist = int(round(math.hypot(x2 - x1, y2 - y1)))
+                    mid_x = (x1 + x2) // 2
+                    mid_y = (y1 + y2) // 2
+                    pinch_span_var.set(str(dist))
+                    x_var.set(str(mid_x))
+                    y_var.set(str(mid_y))
+                    midpoint_lbl.config(text=f"Midpoint: ({mid_x}, {mid_y}) | Span: {dist}px")
+            except Exception:
+                pass
+            _update_pinch_info()
+
+        def _update_pinch_info(*_):
+            try:
+                x1 = int(pinch_x1_var.get() or "0")
+                y1 = int(pinch_y1_var.get() or "0")
+                x2 = int(pinch_x2_var.get() or "0")
+                y2 = int(pinch_y2_var.get() or "0")
+                cx = int(x_var.get() or "0")
+                cy = int(y_var.get() or "0")
+                raw_d = pinch_dir_var.get()
+                is_out = "zoom_in" not in raw_d.lower()
+                icon = "🤏" if is_out else "👐"
+                txt = "Move Together Inwards (Zoom Out)" if is_out else "Move Outwards (Zoom In)"
+                arrow = "-> <-" if is_out else "<- ->"
+                m_str = pinch_method_var.get() or "auto"
+                if x1 > 0 and x2 > 0:
+                    pinch_info_lbl.config(
+                        text=f"{icon} {txt}: F1({x1},{y1}) {arrow} F2({x2},{y2}) [{m_str}]",
+                        foreground="#00aa66"
+                    )
+                else:
+                    c_str = f"({cx}, {cy})" if (cx > 0 and cy > 0) else "BlueStacks Center"
+                    pinch_info_lbl.config(
+                        text=f"{icon} {txt} @ {c_str} [{m_str}]",
+                        foreground="#00aa66"
+                    )
+            except Exception:
+                pinch_info_lbl.config(text="")
+
+        pinch_x1_var.trace_add("write", _sync_span_and_center_from_fingers)
+        pinch_y1_var.trace_add("write", _sync_span_and_center_from_fingers)
+        pinch_x2_var.trace_add("write", _sync_span_and_center_from_fingers)
+        pinch_y2_var.trace_add("write", _sync_span_and_center_from_fingers)
+        pinch_dir_var.trace_add("write", _update_pinch_info)
+        pinch_method_var.trace_add("write", _update_pinch_info)
+        _sync_span_and_center_from_fingers()
+        _update_pinch_info()
+
+        # ── Live Screen Gesture / Movement Recorder Frame (Visible when Action Type is 'record') ──
+        record_frame = ttk.LabelFrame(tab1, text="🔴 Live Screen Movement & Touch/Click Recorder (Exact Replay)", padding=6)
+        record_frame.grid(row=3, column=0, columnspan=2, sticky="ew", pady=3)
+
+        recorded_events_buf = [dict(ev) for ev in (getattr(action, "recorded_events", None) or [])]
+        record_speed_var = tk.StringVar(value=str(getattr(action, "record_speed", 1.0) or 1.0))
+        record_kbd_var = tk.BooleanVar(value=bool(getattr(action, "record_include_keyboard", True)))
+        record_hover_var = tk.BooleanVar(value=bool(getattr(action, "record_include_hover", True)))
+
+        rf_row1 = ttk.Frame(record_frame)
+        rf_row1.pack(fill="x", pady=2)
+
+        def _update_record_summary(*_):
+            try:
+                from gesture_recorder import summarize_recorded_events
+                stats = summarize_recorded_events(recorded_events_buf)
+                if stats["count"] > 0:
+                    spd_txt = record_speed_var.get() or "1.0"
+                    record_status_lbl.config(
+                        text=f"✅ Recorded: {stats['summary_text']} @ {spd_txt}x speed",
+                        foreground="#00aa66"
+                    )
+                else:
+                    record_status_lbl.config(
+                        text="⚠️ No movement recorded yet — click 'Start Recording' below!",
+                        foreground="#cc6600"
+                    )
+            except Exception as ex:
+                record_status_lbl.config(text=f"Status: {len(recorded_events_buf)} events ({ex})", foreground="#888888")
+
+        def start_live_recording():
+            """Minimizes dialog, shows floating Stop HUD, and captures exact live movements/clicks/touches/keys."""
+            from gesture_recorder import GestureRecorder, summarize_recorded_events
+
+            pins_were_visible = False
+            if hasattr(self, "pin_manager") and self.pin_manager.visible:
+                pins_were_visible = True
+                self.pin_manager.hide()
+
+            dlg.grab_release()
+            dlg.withdraw()
+
+            # Compact always-on-top floating recording indicator at top-center of screen
+            hud = tk.Toplevel(self.root)
+            hud.overrideredirect(True)
+            hud.attributes("-topmost", True)
+            hud.configure(bg="#1a0b0b", highlightbackground="#ff3333", highlightthickness=2)
+
+            sw = self.root.winfo_screenwidth()
+            hud_w, hud_h = 460, 42
+            hud.geometry(f"{hud_w}x{hud_h}+{(sw - hud_w) // 2}+12")
+
+            hud_lbl = tk.Label(
+                hud,
+                text="🔴 RECORDING... | 0 events | 0.0s | Press ESC or F9 to Stop",
+                bg="#1a0b0b", fg="#ff6666", font=("Segoe UI", 9, "bold"), padx=10
+            )
+            hud_lbl.pack(side="left", fill="y")
+
+            recorder_holder = {"rec": None, "finished": False}
+
+            def get_hud_rect():
+                try:
+                    if hud.winfo_exists():
+                        hx = hud.winfo_rootx()
+                        hy = hud.winfo_rooty()
+                        hw = hud.winfo_width()
+                        hh = hud.winfo_height()
+                        return (hx - 4, hy - 4, hx + hw + 4, hy + hh + 4)
+                except Exception:
+                    pass
+                return None
+
+            def finish_on_ui(cleaned_events):
+                if recorder_holder["finished"]:
+                    return
+                recorder_holder["finished"] = True
+                try:
+                    if hud.winfo_exists():
+                        hud.destroy()
+                except Exception:
+                    pass
+                if pins_were_visible:
+                    try:
+                        self.pin_manager.show()
+                    except Exception:
+                        pass
+
+                recorded_events_buf.clear()
+                recorded_events_buf.extend(cleaned_events)
+
+                # Update anchor X, Y from first recorded mouse/touch event
+                stats = summarize_recorded_events(recorded_events_buf)
+                fx, fy = stats.get("first_pos", (0, 0))
+                if fx > 0 or fy > 0:
+                    x_var.set(str(fx))
+                    y_var.set(str(fy))
+
+                _update_record_summary()
+                try:
+                    dlg.deiconify()
+                    dlg.grab_set()
+                    dlg.focus_force()
+                except Exception:
+                    pass
+
+            def on_stop_from_thread(cleaned_events):
+                self.root.after(0, lambda: finish_on_ui(cleaned_events))
+
+            def on_stop_btn_click():
+                rec = recorder_holder.get("rec")
+                if rec:
+                    rec.stop()
+
+            stop_btn = tk.Button(
+                hud, text="⏹ Stop", command=on_stop_btn_click,
+                bg="#cc2222", fg="white", font=("Segoe UI", 9, "bold"),
+                relief="flat", padx=10, cursor="hand2"
+            )
+            stop_btn.pack(side="right", padx=6, pady=5)
+
+            rec = GestureRecorder(
+                record_keyboard=record_kbd_var.get(),
+                record_hover_moves=record_hover_var.get(),
+                ignore_rect_fn=get_hud_rect,
+                on_stop_fn=on_stop_from_thread
+            )
+            recorder_holder["rec"] = rec
+
+            def begin_capture():
+                if not rec.start():
+                    finish_on_ui([])
+                    messagebox.showerror("Recording Error", "Could not start Windows input hook.", parent=dlg)
+                    return
+
+                def tick_hud():
+                    if recorder_holder["finished"] or not rec.is_recording:
+                        return
+                    try:
+                        if hud.winfo_exists():
+                            hud_lbl.config(
+                                text=f"🔴 RECORDING... | {rec.event_count} events | {rec.elapsed:.1f}s | ESC/F9 to Stop"
+                            )
+                            hud.after(100, tick_hud)
+                    except Exception:
+                        pass
+
+                hud.after(100, tick_hud)
+
+            # Brief 180ms pause so the dialog hides completely before recording begins
+            self.root.after(180, begin_capture)
+
+        def test_replay_live():
+            """Replays the recorded gesture live on screen right now so the user can verify it."""
+            if not recorded_events_buf:
+                messagebox.showinfo("No Recording", "Please click '🔴 Start Recording' first to capture a movement.", parent=dlg)
+                return
+            try:
+                spd_val = max(0.1, float(record_speed_var.get() or "1.0"))
+                reps = max(1, int(repeat_var.get() or "1"))
+            except Exception as ex:
+                messagebox.showerror("Invalid Input", f"Invalid playback speed or repeat:\n{ex}", parent=dlg)
+                return
+
+            dlg.grab_release()
+            dlg.withdraw()
+
+            def do_live_replay():
+                from gesture_recorder import replay_recorded_events
+                time.sleep(0.2)
+                res = replay_recorded_events(
+                    events=recorded_events_buf,
+                    speed=spd_val,
+                    repeat=reps,
+                    logger_fn=self._log
+                )
+                dlg.deiconify()
+                dlg.grab_set()
+                dlg.focus_force()
+                messagebox.showinfo(
+                    "Recorded Replay Completed",
+                    f"✅ Replayed {res.get('events_replayed', 0)} events!\n\n"
+                    f"• Speed: {spd_val:g}x\n"
+                    f"• Repeats Completed: {res.get('repeats_completed', 0)} / {reps}",
+                    parent=dlg
+                )
+
+            self.root.after(150, do_live_replay)
+
+        def clear_recording():
+            recorded_events_buf.clear()
+            _update_record_summary()
+
+        btn_start_rec = tk.Button(
+            rf_row1, text="🔴 Start Recording (ESC / F9 to Stop)",
+            command=start_live_recording,
+            bg="#d93025", fg="white", font=("Segoe UI", 9, "bold"),
+            padx=10, pady=2, cursor="hand2"
+        )
+        btn_start_rec.pack(side="left", padx=(0, 6))
+
+        ttk.Button(rf_row1, text="▶️ Replay Test (Live Screen)", command=test_replay_live).pack(side="left", padx=2)
+        ttk.Button(rf_row1, text="🗑️ Clear", command=clear_recording).pack(side="left", padx=2)
+
+        rf_row2 = ttk.Frame(record_frame)
+        rf_row2.pack(fill="x", pady=2)
+        ttk.Label(rf_row2, text="Playback Speed:", font=("Segoe UI", 9, "bold")).pack(side="left")
+        rec_speed_combo = ttk.Combobox(
+            rf_row2, textvariable=record_speed_var,
+            values=["0.5", "0.75", "1.0", "1.25", "1.5", "2.0", "3.0"],
+            width=6
+        )
+        rec_speed_combo.pack(side="left", padx=(4, 10))
+        ttk.Checkbutton(rf_row2, text="⌨️ Record Keys", variable=record_kbd_var).pack(side="left", padx=(0, 8))
+        ttk.Checkbutton(rf_row2, text="🖱️ Record Full Hover Path", variable=record_hover_var).pack(side="left")
+
+        rf_row3 = ttk.Frame(record_frame)
+        rf_row3.pack(fill="x", pady=(3, 1))
+        record_status_lbl = ttk.Label(rf_row3, text="", font=("Consolas", 9, "bold"))
+        record_status_lbl.pack(side="left")
+
+        rf_row4 = ttk.Frame(record_frame)
+        rf_row4.pack(fill="x", pady=(1, 0))
+        ttk.Label(
+            rf_row4,
+            text="💡 Captures exact screen movements, clicks, drags, touch swipes, scrolls & keys — replays identically when this step runs.",
+            font=("Segoe UI", 8, "italic"), foreground="#888888"
+        ).pack(side="left")
+
+        record_speed_var.trace_add("write", _update_record_summary)
+        _update_record_summary()
+
         # Record Info & Specific Building Setup (Visible when Action Type is 'record_info', 'builder_status', or 'upgrade a specific building')
         box_frame = ttk.LabelFrame(tab1, text="📦 Record Info Screen Box Setup", padding=6)
         box_frame.grid(row=3, column=0, columnspan=2, sticky="ew", pady=3)
@@ -2077,6 +2789,47 @@ class AutoClickerApp:
                 messagebox.showinfo("No Scanned Info", "No recent scan data found in logs/recorded_info.json.\nRun record_info first to scan cards.", parent=dlg)
 
         ttk.Button(bf_target_frame, text="🔄", width=3, command=_refresh_scanned_cards).pack(side="left", padx=2)
+
+        # Setting / Describe Box Setup Row (for 'setting' action)
+        bf_setting_frame = ttk.Frame(box_frame)
+
+        # Row A: Target text/query with quick presets
+        bf_s_row1 = ttk.Frame(bf_setting_frame)
+        bf_s_row1.pack(fill="x", pady=2)
+        ttk.Label(bf_s_row1, text="Target Text / Selector:", font=("Segoe UI", 9, "bold")).pack(side="left")
+        setting_query_var = tk.StringVar(value=getattr(action, "setting_query", "720P | Smart Ratio | 5s") or "720P | Smart Ratio | 5s")
+        setting_q_entry = ttk.Entry(bf_s_row1, textvariable=setting_query_var, width=24)
+        setting_q_entry.pack(side="left", padx=(4, 6))
+
+        def _set_sq(val):
+            setting_query_var.set(val)
+
+        ttk.Button(bf_s_row1, text="720P", width=4, command=lambda: _set_sq("720P")).pack(side="left", padx=1)
+        ttk.Button(bf_s_row1, text="Ratio", width=5, command=lambda: _set_sq("Smart Ratio")).pack(side="left", padx=1)
+        ttk.Button(bf_s_row1, text="5s", width=3, command=lambda: _set_sq("5s")).pack(side="left", padx=1)
+        ttk.Button(bf_s_row1, text="Pill", width=4, command=lambda: _set_sq("720P | Smart Ratio | 5s")).pack(side="left", padx=1)
+        ttk.Button(bf_s_row1, text="🎚️ Icon", width=6, command=lambda: _set_sq("setting")).pack(side="left", padx=1)
+
+        # Row B: Strategy & Click Target
+        bf_s_row2 = ttk.Frame(bf_setting_frame)
+        bf_s_row2.pack(fill="x", pady=2)
+        ttk.Label(bf_s_row2, text="Strategy:").pack(side="left")
+        setting_strategy_var = tk.StringVar(value=getattr(action, "setting_strategy", "auto") or "auto")
+        setting_strat_combo = ttk.Combobox(
+            bf_s_row2, textvariable=setting_strategy_var,
+            values=["auto", "ocr", "template", "dom"],
+            state="readonly", width=9
+        )
+        setting_strat_combo.pack(side="left", padx=(2, 8))
+
+        ttk.Label(bf_s_row2, text="Click Point:").pack(side="left")
+        setting_click_target_var = tk.StringVar(value=getattr(action, "setting_click_target", "center") or "center")
+        setting_ct_combo = ttk.Combobox(
+            bf_s_row2, textvariable=setting_click_target_var,
+            values=["center", "icon", "right", "left"],
+            state="readonly", width=8
+        )
+        setting_ct_combo.pack(side="left", padx=2)
 
         bf_row1 = ttk.Frame(box_frame)
         bf_row1.pack(fill="x", pady=2)
@@ -2232,9 +2985,114 @@ class AutoClickerApp:
             except Exception as ex:
                 messagebox.showerror("Search Error", f"Failed to search for target building:\n{ex}", parent=dlg)
 
+        def test_read_code_live():
+            """Captures the screen box, extracts the numerical code, copies to clipboard, and shows result."""
+            try:
+                x1 = int(box_x1_var.get() or "0")
+                y1 = int(box_y1_var.get() or "0")
+                x2 = int(box_x2_var.get() or "0")
+                y2 = int(box_y2_var.get() or "0")
+                if x2 <= x1 or y2 <= y1:
+                    messagebox.showwarning(
+                        "Box Unset",
+                        "Please select or enter a valid screen box (X1, Y1, X2, Y2) where the code appears.",
+                        parent=dlg
+                    )
+                    return
+                box = (x1, y1, x2, y2)
+            except Exception as e:
+                messagebox.showerror("Invalid Coordinates", f"Coordinates must be valid integers:\n{e}", parent=dlg)
+                return
+
+            try:
+                from code_reader import read_code_from_box
+                res = read_code_from_box(box)
+                if res.get("success"):
+                    code = res.get("code")
+                    raw = res.get("raw_text")
+                    messagebox.showinfo(
+                        "Code Extracted & Copied",
+                        f"✅ Numerical Code Extracted:\n\n    {code}\n\n"
+                        f"📋 Copied directly to Windows Clipboard!\n\n"
+                        f"Raw Box Text:\n\"{raw}\"",
+                        parent=dlg
+                    )
+                else:
+                    raw = res.get("raw_text", "")
+                    err = res.get("error", "Unknown error")
+                    messagebox.showwarning(
+                        "Code Not Found",
+                        f"⚠️ {err}\n\nRaw Text Detected in Box:\n\"{raw}\"\n\n"
+                        f"Make sure the box covers the message containing 'code:xxxxxx' or digits.",
+                        parent=dlg
+                    )
+            except Exception as ex:
+                messagebox.showerror("OCR Error", f"Failed to read code from screen box:\n{ex}", parent=dlg)
+
+        def test_setting_box_live():
+            """Locates the described setting box/pill/element on the live screen and shows detection result & coordinates."""
+            sq = setting_query_var.get().strip()
+            if not sq:
+                messagebox.showwarning("Target Query Missing", "Please enter target text, selector, or template name (e.g. '720P', 'Smart Ratio', '5s', 'setting').", parent=dlg)
+                return
+            try:
+                x1 = int(box_x1_var.get() or "0")
+                y1 = int(box_y1_var.get() or "0")
+                x2 = int(box_x2_var.get() or "0")
+                y2 = int(box_y2_var.get() or "0")
+                box = (x1, y1, x2, y2) if (x2 > x1 and y2 > y1) else None
+                strategy = setting_strategy_var.get() or "auto"
+                click_target = setting_click_target_var.get() or "center"
+            except Exception as e:
+                messagebox.showerror("Invalid Input", f"Invalid input parameters:\n{e}", parent=dlg)
+                return
+
+            try:
+                from setting_finder import find_and_locate_setting_box
+                res = find_and_locate_setting_box(sq, search_box=box, strategy=strategy, click_target=click_target)
+                if res.get("found"):
+                    bx = res.get("box", (0, 0, 0, 0))
+                    cx = res.get("click_x", 0)
+                    cy = res.get("click_y", 0)
+                    strat_used = res.get("strategy_used", strategy)
+                    conf = res.get("confidence", 1.0)
+                    text_det = res.get("text_detected", "")
+                    messagebox.showinfo(
+                        "Setting Box Located!",
+                        f"✅ Found Described Box on Screen!\n\n"
+                        f"• Target Query: {sq}\n"
+                        f"• Method Used: {strat_used.upper()}\n"
+                        f"• Confidence: {conf:.2f}\n"
+                        f"• Box Bounds: ({bx[0]}, {bx[1]}) ➔ ({bx[2]}, {bx[3]}) [{bx[2]-bx[0]}×{bx[3]-bx[1]} px]\n"
+                        f"• Target Click: ({cx}, {cy}) [{click_target}]\n"
+                        + (f"• Detected Text: {text_det}\n" if text_det else "") +
+                        f"\nThis box will be clicked accurately during sequence execution.",
+                        parent=dlg
+                    )
+                else:
+                    err = res.get("error", "Element not detected")
+                    messagebox.showwarning(
+                        "Setting Box Not Found",
+                        f"⚠️ Described box '{sq}' was not found on screen.\n\n"
+                        f"Reason: {err}\n"
+                        f"• Tried Strategy: {strategy}\n"
+                        f"• Search Box: {box if box else 'Full Screen'}\n\n"
+                        f"Tips:\n"
+                        f"- Make sure the browser/app window containing the element is visible on screen.\n"
+                        f"- Try strategy 'auto', 'ocr', 'template', or 'dom'.\n"
+                        f"- If using template, ensure 'templates/setting_icon.png' exists.",
+                        parent=dlg
+                    )
+            except Exception as ex:
+                messagebox.showerror("Search Error", f"Failed to locate setting box:\n{ex}", parent=dlg)
+
         def dispatch_box_live_test():
             act = type_var.get()
-            if act in ("builder_status", "read_builder_status", "scan_builder_status"):
+            if act in ("setting", "setting_action", "settings"):
+                test_setting_box_live()
+            elif act in ("read_code", "copy_code", "read_and_copy_code"):
+                test_read_code_live()
+            elif act in ("builder_status", "read_builder_status", "scan_builder_status"):
                 test_builder_status_live()
             elif act in ("upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building"):
                 test_upgrade_specific_live()
@@ -2257,7 +3115,7 @@ class AutoClickerApp:
         village_mode_var = tk.StringVar(value=getattr(action, "village_mode", "auto"))
         village_mode_combo = ttk.Combobox(
             bf_row2, textvariable=village_mode_var,
-            values=["auto", "home", "builder"],
+            values=["auto", "home", "builder", "common"],
             state="readonly", width=8
         )
         village_mode_combo.pack(side="left", padx=2)
@@ -2276,6 +3134,8 @@ class AutoClickerApp:
                 act = type_var.get()
                 is_b_stat = act in ("builder_status", "read_builder_status", "scan_builder_status")
                 is_upg_spec = act in ("upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building")
+                is_code = act in ("read_code", "copy_code", "read_and_copy_code")
+                is_setting = act in ("setting", "setting_action", "settings")
                 if x2 > x1 and y2 > y1:
                     bw = x2 - x1
                     bh = y2 - y1
@@ -2284,7 +3144,17 @@ class AutoClickerApp:
                         foreground="#00aa66"
                     )
                 else:
-                    if is_b_stat:
+                    if is_setting:
+                        box_info_lbl.config(
+                            text="💡 Search Area unset (0,0,0,0) — will search full screen / active browser window",
+                            foreground="#7b1fa2"
+                        )
+                    elif is_code:
+                        box_info_lbl.config(
+                            text="💡 Select screen box over message (e.g. 'code:123456') to extract numerical digits",
+                            foreground="#1976d2"
+                        )
+                    elif is_b_stat:
                         box_info_lbl.config(
                             text="💡 Box unset (0,0,0,0) — will automatically open top Builder Banner to scan builders",
                             foreground="#888888"
@@ -2315,23 +3185,58 @@ class AutoClickerApp:
             if act == "drag":
                 drag_frame.grid()
                 hotkey_input_frame.grid_remove()
+                pinch_frame.grid_remove()
+                record_frame.grid_remove()
                 box_frame.grid_remove()
             elif act == "hotkey":
                 drag_frame.grid_remove()
                 hotkey_input_frame.grid()
+                pinch_frame.grid_remove()
+                record_frame.grid_remove()
                 box_frame.grid_remove()
-            elif act in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building"):
+            elif act in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom"):
                 drag_frame.grid_remove()
                 hotkey_input_frame.grid_remove()
+                record_frame.grid_remove()
+                box_frame.grid_remove()
+                pinch_frame.grid()
+            elif act in ("record", "record_gesture", "replay_record", "macro_record"):
+                drag_frame.grid_remove()
+                hotkey_input_frame.grid_remove()
+                pinch_frame.grid_remove()
+                box_frame.grid_remove()
+                record_frame.grid()
+                _update_record_summary()
+            elif act in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building", "read_code", "copy_code", "read_and_copy_code", "setting", "setting_action", "settings"):
+                drag_frame.grid_remove()
+                hotkey_input_frame.grid_remove()
+                pinch_frame.grid_remove()
+                record_frame.grid_remove()
                 box_frame.grid()
-                if act in ("builder_status", "read_builder_status", "scan_builder_status"):
+                if act in ("setting", "setting_action", "settings"):
+                    box_frame.config(text="⚙️ Setting / Describe Box Setup (Find & Click Element)")
+                    bf_target_frame.pack_forget()
+                    bf_setting_frame.pack(fill="x", pady=(2, 4), before=bf_row1)
+                    btn_test_box_action.config(text="🔍 Test Find & Click (Live Screen)")
+                    lbl_scrolls_title.pack_forget()
+                    box_scrolls_entry.pack_forget()
+                elif act in ("read_code", "copy_code", "read_and_copy_code"):
+                    box_frame.config(text="🔢 Read & Copy Code (Clipboard) Screen Box Setup")
+                    bf_target_frame.pack_forget()
+                    bf_setting_frame.pack_forget()
+                    btn_test_box_action.config(text="🔍 Test Read & Copy Code (Live Screen)")
+                    lbl_scrolls_title.pack_forget()
+                    box_scrolls_entry.pack_forget()
+                elif act in ("builder_status", "read_builder_status", "scan_builder_status"):
                     box_frame.config(text="📦 Builder Status Screen Box Setup")
                     bf_target_frame.pack_forget()
+                    bf_setting_frame.pack_forget()
                     btn_test_box_action.config(text="🔍 Test Read Builder Status (Live Screen)")
                     lbl_scrolls_title.pack_forget()
                     box_scrolls_entry.pack_forget()
                 elif act in ("upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building"):
                     box_frame.config(text="🏗️ Upgrade Specific Building Setup")
+                    bf_setting_frame.pack_forget()
                     bf_target_frame.pack(fill="x", pady=(2, 4), before=bf_row1)
                     btn_test_box_action.config(text="🔍 Test Find Building (Live Screen)")
                     lbl_scrolls_title.pack(side="left", padx=(10, 2))
@@ -2339,6 +3244,7 @@ class AutoClickerApp:
                 else:
                     box_frame.config(text="📦 Record Info Screen Box Setup")
                     bf_target_frame.pack_forget()
+                    bf_setting_frame.pack_forget()
                     btn_test_box_action.config(text="🔍 Test Read Box (Live Screen)")
                     lbl_scrolls_title.pack(side="left", padx=(10, 2))
                     box_scrolls_entry.pack(side="left", padx=2)
@@ -2346,6 +3252,8 @@ class AutoClickerApp:
             else:
                 drag_frame.grid_remove()
                 hotkey_input_frame.grid_remove()
+                pinch_frame.grid_remove()
+                record_frame.grid_remove()
                 box_frame.grid_remove()
 
         _update_drag_state()
@@ -2917,6 +3825,49 @@ class AutoClickerApp:
             wraplength=520
         )
         wall_info_lbl.pack(fill="x", pady=4)
+
+        # ── Group: Dedicated Upgrade Priority Target Frame ──
+        priority_action_frame = ttk.LabelFrame(tab2, text="🎯 Upgrade Priority Target Settings", padding=8)
+        priority_info_lbl = ttk.Label(
+            priority_action_frame,
+            text="",
+            font=("Segoe UI", 9),
+            justify="left",
+            wraplength=520
+        )
+        priority_info_lbl.pack(fill="x", pady=4)
+
+        pri_row1 = ttk.Frame(priority_action_frame)
+        pri_row1.pack(fill="x", pady=2)
+        ttk.Label(pri_row1, text="Account Slot:", width=18).pack(side="left")
+
+        pri_slot_opts = ["Auto (Active Account)"]
+        for s in (1, 2, 3, 4, 5):
+            pri_slot_opts.append(f"Slot {s}")
+
+        raw_act_slot = getattr(action, "account_slot", "auto")
+        init_slot_str = "Auto (Active Account)"
+        if str(raw_act_slot).strip().isdigit() and 1 <= int(raw_act_slot) <= 5:
+            init_slot_str = f"Slot {int(raw_act_slot)}"
+
+        priority_slot_var = tk.StringVar(value=init_slot_str)
+        priority_slot_cb = ttk.Combobox(
+            pri_row1,
+            textvariable=priority_slot_var,
+            values=pri_slot_opts,
+            state="readonly",
+            width=22
+        )
+        priority_slot_cb.pack(side="left", padx=4)
+
+        pri_row2 = ttk.Frame(priority_action_frame)
+        pri_row2.pack(fill="x", pady=2)
+        priority_auto_open_var = tk.BooleanVar(value=getattr(action, "auto_open", True))
+        ttk.Checkbutton(
+            pri_row2,
+            text="Automatically open Overview / Builder Menu if closed",
+            variable=priority_auto_open_var
+        ).pack(side="left")
 
         # ── Group: Dedicated Hotkey Condition & Verification Frame ──
         hotkey_condition_frame = ttk.LabelFrame(tab2, text="⌨️ Hotkey Verification & Window Safety Tools", padding=8)
@@ -3855,9 +4806,33 @@ class AutoClickerApp:
                 btn_pick_pos.config(state="disabled", text="🎯 Pick from Screen")
                 x_entry.config(state="disabled")
                 y_entry.config(state="disabled")
-            elif act_type in ("find_wall_gold", "find_wall_elixir", "wall_upgrade"):
+            elif act_type in ("read_code", "copy_code", "read_and_copy_code"):
+                pos_title_lbl.config(text="Scan Region:")
+                pos_hint_lbl.config(text="(Configured in Screen Box Setup below — box over message)")
+                btn_pick_pos.config(state="disabled", text="🎯 Pick from Screen")
+                x_entry.config(state="disabled")
+                y_entry.config(state="disabled")
+            elif act_type in ("setting", "setting_action", "settings"):
+                pos_title_lbl.config(text="Target Element:")
+                pos_hint_lbl.config(text="(Configured in Screen Box Setup below — 0,0,0,0 searches full screen)")
+                btn_pick_pos.config(state="disabled", text="🎯 Pick from Screen")
+                x_entry.config(state="disabled")
+                y_entry.config(state="disabled")
+            elif act_type in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom"):
+                pos_title_lbl.config(text="Pinch Center:")
+                pos_hint_lbl.config(text="(Center of pinch gesture — (0,0) auto-centers on BlueStacks)")
+                btn_pick_pos.config(state="normal", text="🎯 Pick Center on Screen")
+                x_entry.config(state="normal")
+                y_entry.config(state="normal")
+            elif act_type in ("record", "record_gesture", "replay_record", "macro_record"):
+                pos_title_lbl.config(text="Start Anchor:")
+                pos_hint_lbl.config(text="(Auto-filled from first recorded touch/click position — click 'Start Recording' below)")
+                btn_pick_pos.config(state="disabled", text="🎯 Pick from Screen")
+                x_entry.config(state="disabled")
+                y_entry.config(state="disabled")
+            elif act_type in ("find_wall_gold", "find_wall_elixir", "wall_upgrade", "upgrade_priority_building", "upgrade_priority_troop", "upgrade_priority_pet"):
                 pos_title_lbl.config(text="Click Position:")
-                pos_hint_lbl.config(text="(Auto-scanned from Builder Menu — no click position needed)")
+                pos_hint_lbl.config(text="(Auto-scanned dynamically from Overview Menu — no click position needed)")
                 btn_pick_pos.config(state="disabled", text="🎯 Pick from Screen")
                 x_entry.config(state="disabled")
                 y_entry.config(state="disabled")
@@ -3881,12 +4856,25 @@ class AutoClickerApp:
                 y_entry.config(state="normal")
 
             # Tab 2: Switch views
-            for w in (pixel_cb, lf1, lf2, capacity_frame, wall_finder_frame, hotkey_condition_frame, raid_frame, home_storage_frame):
+            for w in (pixel_cb, lf1, lf2, capacity_frame, wall_finder_frame, priority_action_frame, hotkey_condition_frame, raid_frame, home_storage_frame):
                 w.pack_forget()
             btn_test_drag_motion.pack_forget()
             drag_tab2_status_lbl.pack_forget()
 
-            if act_type == "capacity_trigger":
+            if act_type in ("upgrade_priority_building", "priority_building", "upgrade_priority_troop", "priority_troop", "upgrade_priority_pet", "priority_pet"):
+                priority_action_frame.pack(before=lf3, fill="x", expand=False, pady=(0, 6))
+                cat_title = "Hero Pets" if "pet" in act_type else ("Army & Laboratory Research" if "troop" in act_type else "Buildings & Heroes")
+                priority_info_lbl.config(
+                    text=f"🎯 {cat_title} Overview Menu Scanner:\n"
+                         f"• Dynamic Vision Scanner targeting your priority upgrades.\n"
+                         f"• Gated by Account Town Hall constraints (e.g. Pet House skipped if TH < 14).\n"
+                         f"• Selects the target card on the village base without confirming the upgrade.\n"
+                         f"• IF Target Found & Selected ➔ Follows Success Action below.\n"
+                         f"• IF Target Not Found / Maxed / Unavailable ➔ Follows Failure Action below."
+                )
+                lbl_true.config(text="IF Priority Target Found & Selected:")
+                lbl_false.config(text="IF Target Not Found / Maxed (Else):")
+            elif act_type == "capacity_trigger":
                 capacity_frame.pack(before=lf3, fill="x", expand=False, pady=(0, 6))
                 lbl_true.config(text="IF Triggered (Limit Hit):")
                 lbl_false.config(text="IF Below Limit (Else):")
@@ -3895,9 +4883,24 @@ class AutoClickerApp:
                     command=test_capacity_condition
                 )
                 _update_live_loot_label()
-            elif act_type in ("find_wall_gold", "find_wall_elixir", "record_info", "builder_status", "wall_upgrade"):
+            elif act_type in ("find_wall_gold", "find_wall_elixir", "record_info", "builder_status", "wall_upgrade", "read_code", "copy_code", "read_and_copy_code"):
                 wall_finder_frame.pack(before=lf3, fill="x", expand=False, pady=(0, 6))
-                if act_type in ("builder_status", "read_builder_status", "scan_builder_status"):
+                if act_type in ("read_code", "copy_code", "read_and_copy_code"):
+                    wall_info_lbl.config(
+                        text="🔢 Read & Copy Numerical Code (Clipboard Extractor):\n"
+                             "• Reads the message in the selected screen box (e.g. 'code: 123456', 'OTP: 839201').\n"
+                             "• Extracts ONLY the numerical digits from the text.\n"
+                             "• Copies the code directly to the Windows clipboard for instant pasting.\n"
+                             "• IF numerical code extracted ➔ Follows Success Action.\n"
+                             "• IF no code found (Else) ➔ Follows Failure Action (or wait_retry if timeout > 0)."
+                    )
+                    lbl_true.config(text="IF Numerical Code Extracted & Copied:")
+                    lbl_false.config(text="IF No Code Found (Else):")
+                    btn_test_condition.config(
+                        text="🔍 Test Read & Copy Code (Live Screen)",
+                        command=test_read_code_live
+                    )
+                elif act_type in ("builder_status", "read_builder_status", "scan_builder_status"):
                     wall_info_lbl.config(
                         text="🔨 Active Builder Status Reader:\n"
                              "• Reads all ongoing upgrades in the user-selected box (or builder banner popup).\n"
@@ -3959,6 +4962,53 @@ class AutoClickerApp:
                         text="🔍 Test Elixir Wall Detection",
                         command=test_wall_condition
                     )
+            elif act_type in ("setting", "setting_action", "settings"):
+                wall_finder_frame.pack(before=lf3, fill="x", expand=False, pady=(0, 6))
+                wall_info_lbl.config(
+                    text="⚙️ Setting / Describe Box Locator & Clicker:\n"
+                         "• Locates the described element/box on the screen or in browser DOM.\n"
+                         "• Matches text (e.g. '720P', 'Smart Ratio', '5s'), templates (sliders icon), or DOM elements.\n"
+                         "• Target Click Point: center, icon (sliders setting icon on right), right, or left.\n"
+                         "• IF element found & clicked ➔ Follows Success Action.\n"
+                         "• IF element not found (Else) ➔ Follows Failure Action (or wait_retry if timeout > 0)."
+                )
+                lbl_true.config(text="IF Element Found & Clicked:")
+                lbl_false.config(text="IF Element Not Found (Else):")
+                btn_test_condition.config(
+                    text="🔍 Test Find & Click (Live Screen)",
+                    command=test_setting_box_live
+                )
+            elif act_type in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom"):
+                wall_finder_frame.pack(before=lf3, fill="x", expand=False, pady=(0, 6))
+                wall_info_lbl.config(
+                    text="🤏 Two-Finger Pinch / Zoom Gesture:\n"
+                         "• Zoom Out: Two-finger pinch / clamp inward towards center.\n"
+                         "• Zoom In: Two-finger outward motion / spread away from center.\n"
+                         "• Supports Multi-Touch Touch Injection, Ctrl + Mouse Wheel, and Hotkeys.\n"
+                         "• IF gesture completes ➔ Follows Success Action below.\n"
+                         "• IF gesture fails / window not focused (Else) ➔ Follows Failure Action."
+                )
+                lbl_true.config(text="IF Gesture Completed:")
+                lbl_false.config(text="IF Gesture Failed (Else):")
+                btn_test_condition.config(
+                    text="🔍 Test Pinch / Zoom (Live Screen)",
+                    command=test_pinch_live
+                )
+            elif act_type in ("record", "record_gesture", "replay_record", "macro_record"):
+                wall_finder_frame.pack(before=lf3, fill="x", expand=False, pady=(0, 6))
+                wall_info_lbl.config(
+                    text="🔴 Recorded Screen Movement & Touch/Click Replay:\n"
+                         "• Replays your exact recorded clicks, drags, swipes, scrolls, and keystrokes.\n"
+                         "• Preserves exact screen coordinates and timing (scalable via Playback Speed).\n"
+                         "• IF replay completes ➔ Follows Success Action below.\n"
+                         "• IF no recording saved / failed (Else) ➔ Follows Failure Action."
+                )
+                lbl_true.config(text="IF Replay Completed:")
+                lbl_false.config(text="IF Empty / Failed (Else):")
+                btn_test_condition.config(
+                    text="▶️ Replay Recorded Gesture (Live Screen)",
+                    command=test_replay_live
+                )
             elif act_type == "hotkey":
                 hotkey_condition_frame.pack(before=lf3, fill="x", expand=False, pady=(0, 6))
                 lbl_true.config(text="IF Hotkey Sent / Verified:")
@@ -4213,14 +5263,35 @@ class AutoClickerApp:
                     storage_limit_elixir=hs_e_val,
                     storage_limit_dark_elixir=hs_de_val,
                     storage_rule=hs_rule_val,
-                    # Screen Box Settings (record_info, builder_status & upgrade a specific building)
-                    box_x1=int(box_x1_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building") else 0,
-                    box_y1=int(box_y1_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building") else 0,
-                    box_x2=int(box_x2_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building") else 0,
-                    box_y2=int(box_y2_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building") else 0,
+                    # Screen Box Settings (record_info, builder_status, read_code, upgrade a specific building & setting)
+                    box_x1=int(box_x1_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building", "read_code", "copy_code", "read_and_copy_code", "setting", "setting_action", "settings") else 0,
+                    box_y1=int(box_y1_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building", "read_code", "copy_code", "read_and_copy_code", "setting", "setting_action", "settings") else 0,
+                    box_x2=int(box_x2_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building", "read_code", "copy_code", "read_and_copy_code", "setting", "setting_action", "settings") else 0,
+                    box_y2=int(box_y2_var.get() or "0") if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building", "read_code", "copy_code", "read_and_copy_code", "setting", "setting_action", "settings") else 0,
                     max_scrolls=int(box_scrolls_var.get() or "40") if type_var.get() in ("record_info", "collect_info", "scan_info", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building") else 40,
-                    village_mode=village_mode_var.get() if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building") else "auto",
+                    village_mode=village_mode_var.get() if type_var.get() in ("record_info", "collect_info", "scan_info", "builder_status", "read_builder_status", "scan_builder_status", "upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building", "read_code", "copy_code", "read_and_copy_code", "setting", "setting_action", "settings") else "auto",
                     target_building=target_building_var.get() if type_var.get() in ("upgrade a specific building", "upgrade_specific_building", "upgrade a specefic building", "upgrade_specific", "upgrade_building") else "",
+                    # Priority Upgrade Settings
+                    account_slot=priority_slot_var.get().replace("Slot ", "").strip() if "Slot " in priority_slot_var.get() else "auto",
+                    auto_open=priority_auto_open_var.get(),
+                    # Setting / Describe Box Settings
+                    setting_query=setting_query_var.get() if type_var.get() in ("setting", "setting_action", "settings") else "720P | Smart Ratio | 5s",
+                    setting_strategy=setting_strategy_var.get() if type_var.get() in ("setting", "setting_action", "settings") else "auto",
+                    setting_click_target=setting_click_target_var.get() if type_var.get() in ("setting", "setting_action", "settings") else "center",
+                    # Two-Finger Pinch / Zoom Settings
+                    pinch_direction="zoom_in" if "zoom_in" in pinch_dir_var.get().lower() else "zoom_out",
+                    pinch_method=pinch_method_var.get().strip().lower() or "auto",
+                    pinch_span=int(pinch_span_var.get() or "300") if type_var.get() in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom") else 300,
+                    pinch_duration=float(pinch_duration_var.get() or "0.35") if type_var.get() in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom") else 0.35,
+                    pinch_x1=int(pinch_x1_var.get() or "0") if type_var.get() in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom") else 0,
+                    pinch_y1=int(pinch_y1_var.get() or "0") if type_var.get() in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom") else 0,
+                    pinch_x2=int(pinch_x2_var.get() or "0") if type_var.get() in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom") else 0,
+                    pinch_y2=int(pinch_y2_var.get() or "0") if type_var.get() in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom") else 0,
+                    # Recorded Gesture / Macro Replay Settings
+                    recorded_events=[dict(ev) for ev in recorded_events_buf] if type_var.get() in ("record", "record_gesture", "replay_record", "macro_record") else [],
+                    record_speed=max(0.1, float(record_speed_var.get() or "1.0")) if type_var.get() in ("record", "record_gesture", "replay_record", "macro_record") else 1.0,
+                    record_include_keyboard=record_kbd_var.get() if type_var.get() in ("record", "record_gesture", "replay_record", "macro_record") else True,
+                    record_include_hover=record_hover_var.get() if type_var.get() in ("record", "record_gesture", "replay_record", "macro_record") else True,
                 )
                 if save_callback:
                     save_callback(new_action)
@@ -4655,7 +5726,7 @@ class AutoClickerApp:
             ("±Time (Random time ±s)", "randomize_time", float, "1.0"),
             ("Next(s) (Seconds to next op)", "delay_to_next", float, "2.0"),
             ("Rep (Repeat count)", "repeat", int, "1"),
-            ("Action Type (left/right/double/drag/zoom_out/read_loot/find_wall_gold/find_wall_elixir/record_info/builder_status/capacity_trigger/hotkey/raid_decision/raid_loot_read/base_scan/read_home_storage/none)", "click_type", str, "left"),
+            ("Action Type (left/right/double/drag/pinch/zoom_out/read_loot/find_wall_gold/find_wall_elixir/record_info/builder_status/capacity_trigger/hotkey/raid_decision/raid_loot_read/base_scan/read_home_storage/read_code/setting/none)", "click_type", str, "left"),
         ]
 
         col_names = [opt[0] for opt in col_options]
@@ -4790,9 +5861,10 @@ class AutoClickerApp:
                 else:
                     new_val = raw_val.lower()
                     valid_types = [
-                        "left", "right", "double", "drag", "zoom_out", "read_loot",
-                        "find_wall_gold", "find_wall_elixir", "record_info", "builder_status", "capacity_trigger", "hotkey",
-                        "raid_decision", "raid_loot_read", "base_scan", "read_home_storage", "none"
+                        "left", "right", "double", "drag", "pinch", "record", "zoom_out", "read_loot",
+                        "find_wall_gold", "find_wall_elixir", "upgrade_priority_building", "upgrade_priority_troop", "upgrade_priority_pet",
+                        "upgrade a specific building", "record_info", "builder_status", "capacity_trigger", "hotkey",
+                        "raid_decision", "raid_loot_read", "base_scan", "read_home_storage", "read_code", "setting", "none"
                     ]
                     if new_val not in valid_types:
                         raise ValueError(f"Action type must be one of: {', '.join(valid_types)}")
@@ -4825,14 +5897,17 @@ class AutoClickerApp:
             initialdir=seq_dir
         )
         if path:
-            # Capture current BlueStacks window if not already saved
-            if self.baseline_window_rect is None:
-                bs_rect = get_bluestacks_rect()
-                if bs_rect:
-                    self.baseline_window_rect = {
-                        "x": bs_rect[0], "y": bs_rect[1],
-                        "w": bs_rect[2], "h": bs_rect[3]
-                    }
+            # Capture current BlueStacks window if not already saved (CoC modes only)
+            if getattr(self, "village_mode", "home") != "common":
+                if self.baseline_window_rect is None:
+                    bs_rect = get_bluestacks_rect()
+                    if bs_rect:
+                        self.baseline_window_rect = {
+                            "x": bs_rect[0], "y": bs_rect[1],
+                            "w": bs_rect[2], "h": bs_rect[3]
+                        }
+            else:
+                self.baseline_window_rect = None
 
             data = {
                 "village_mode": getattr(self, "village_mode", "home"),
@@ -4877,6 +5952,8 @@ class AutoClickerApp:
                     has_s2 = any("stage 2" in (a.get("description") or "").lower() or "stage2" in (a.get("description") or "").lower() for a in data.get("actions", []))
                     if has_s2 or "bb" in fname or "builder" in fname:
                         v_mode = "builder"
+                    elif "common" in fname or "daily" in fname or "work" in fname:
+                        v_mode = "common"
                     elif "hv" in fname or "home" in fname:
                         v_mode = "home"
                     else:
@@ -5048,6 +6125,15 @@ class AutoClickerApp:
                     rel_p2y = action.pixel2_y - base_y
                     action.pixel2_x = int(curr_x + rel_p2x * scale_x)
                     action.pixel2_y = int(curr_y + rel_p2y * scale_y)
+
+                if getattr(action, "recorded_events", None):
+                    from gesture_recorder import shift_recorded_events
+                    action.recorded_events = shift_recorded_events(
+                        action.recorded_events,
+                        base_x=base_x, base_y=base_y,
+                        curr_x=curr_x, curr_y=curr_y,
+                        scale_x=scale_x, scale_y=scale_y
+                    )
             self.baseline_window_rect = {"x": curr_x, "y": curr_y, "w": curr_w, "h": curr_h}
             self._refresh_tree()
             self._log(f"🪟 Auto-adjusted all {len(self.click_actions)} clicks by ({dx:+d}, {dy:+d} px)")
@@ -5316,6 +6402,10 @@ class AutoClickerApp:
 
             stuck_sec = time.time() - self.last_progress_time
             if stuck_sec >= max_stuck and self.is_running:
+                if getattr(self, "village_mode", "home") == "common":
+                    self._log(f"⚠️ [WATCHDOG] Sequence idle for {stuck_sec/60:.1f} minutes.")
+                    self.last_progress_time = time.time()
+                    continue
                 self._log(f"🚨 [EMERGENCY WATCHDOG] Bot detected STUCK for {stuck_sec/60:.1f} minutes straight without progress!")
                 self._log("🔄 Initiating Emergency Clean Game Restart & Loop Re-sync...")
                 self.emergency_restart_requested = True
@@ -5414,6 +6504,47 @@ class AutoClickerApp:
             confirm_upgrade=True
         )
 
+    def read_code_from_screen_box(self, box: tuple) -> dict:
+        """
+        Captures the screen box (x1, y1, x2, y2), extracts the numerical code from
+        text messages (e.g. 'code: 123456', 'OTP: 839201'), and copies it to the clipboard.
+        """
+        from code_reader import read_code_from_box
+        return read_code_from_box(box)
+
+    def find_setting_element(self, query: str = "720P | Smart Ratio | 5s", box: tuple = None, strategy: str = "auto", click_target: str = "center") -> dict:
+        """
+        Locates the described setting box/pill/element on screen or DOM
+        using OCR text matching, visual template matching, or DOM accessibility.
+        Returns dict with keys: 'found', 'box', 'click_x', 'click_y', 'strategy_used', 'confidence', etc.
+        """
+        from setting_finder import find_and_locate_setting_box
+        return find_and_locate_setting_box(query, search_box=box, strategy=strategy, click_target=click_target)
+
+    def pinch_zoom(self, direction: str = "zoom_out", method: str = "auto", cx: int = None, cy: int = None, span: int = 300, duration_sec: float = 0.35, repeat: int = 1, f1: tuple = None, f2: tuple = None, box: tuple = None) -> dict:
+        """
+        Executes two-finger pinch (zoom out / clamp) or outward motion (zoom in / spread).
+        Supports explicit finger points (f1, f2) or describe box (box).
+        """
+        from pinch_engine import perform_pinch_zoom
+        return perform_pinch_zoom(direction=direction, method=method, cx=cx, cy=cy, span=span, f1=f1, f2=f2, box=box, duration_sec=duration_sec, repeat=repeat, logger_fn=self._log)
+
+    def replay_gesture(self, events: list, speed: float = 1.0, repeat: int = 1, offset_x: int = 0, offset_y: int = 0) -> dict:
+        """
+        Replays a recorded list of exact screen movements, clicks, drags, scrolls, and keystrokes.
+        """
+        from gesture_recorder import replay_recorded_events
+        return replay_recorded_events(
+            events=events,
+            speed=speed,
+            repeat=repeat,
+            offset_x=offset_x,
+            offset_y=offset_y,
+            stop_event=getattr(self, "stop_event", None),
+            pause_event=getattr(self, "pause_event", None),
+            logger_fn=self._log
+        )
+
     def run_standalone_sequence(self, path: str) -> bool:
         """Executes the given sequence file from disk with 100% fidelity to the AutoClicker engine.
         Includes window focus, auto-alignment of coordinates, full pixel verification, and branching."""
@@ -5428,58 +6559,76 @@ class AutoClickerApp:
                 self._log(f"⚠️ Sequence file {os.path.basename(path)} has no actions.")
                 return False
 
-            # 1. Bring BlueStacks to the foreground
-            try:
-                from anomaly_detector import focus_bluestacks_window, get_bluestacks_rect
-                focus_bluestacks_window()
-                time.sleep(0.3)
-            except Exception:
-                pass
-
-            # 2. Align / scale coordinates if BlueStacks window is shifted from baseline
-            base = data.get("baseline_window_rect")
-            if base:
-                self.baseline_window_rect = base
-                try:
-                    curr = get_bluestacks_rect()
-                    if curr:
-                        curr_x, curr_y, curr_w, curr_h = curr
-                        base_x, base_y = base.get("x", curr_x), base.get("y", curr_y)
-                        base_w, base_h = base.get("w", curr_w), base.get("h", curr_h)
-                        dx = curr_x - base_x
-                        dy = curr_y - base_y
-                        if abs(dx) > 3 or abs(dy) > 3 or abs(curr_w - base_w) > 5 or abs(curr_h - base_h) > 5:
-                            scale_x = curr_w / float(base_w) if base_w > 0 else 1.0
-                            scale_y = curr_h / float(base_h) if base_h > 0 else 1.0
-                            for action in actions:
-                                rel_x = action.x - base_x
-                                rel_y = action.y - base_y
-                                action.x = int(curr_x + rel_x * scale_x)
-                                action.y = int(curr_y + rel_y * scale_y)
-                                if getattr(action, "drag_to_x", 0) or getattr(action, "drag_to_y", 0):
-                                    rel_dx = action.drag_to_x - base_x
-                                    rel_dy = action.drag_to_y - base_y
-                                    action.drag_to_x = int(curr_x + rel_dx * scale_x)
-                                    action.drag_to_y = int(curr_y + rel_dy * scale_y)
-                                if getattr(action, "pixel2_x", 0) or getattr(action, "pixel2_y", 0):
-                                    rel_p2x = action.pixel2_x - base_x
-                                    rel_p2y = action.pixel2_y - base_y
-                                    action.pixel2_x = int(curr_x + rel_p2x * scale_x)
-                                    action.pixel2_y = int(curr_y + rel_p2y * scale_y)
-                            self._log(f"🪟 Auto-adjusted {len(actions)} sequence clicks by ({dx:+d}, {dy:+d} px) to match live BlueStacks position.")
-                except Exception as align_err:
-                    self._log(f"⚠️ Window alignment notice: {align_err}")
-
-            # 3. Restore sequence village mode & settings
+            # Restore sequence village mode early
             v_mode = data.get("village_mode")
             if not v_mode:
                 fname = os.path.basename(path).lower()
                 if "bb" in fname or "builder" in fname:
                     v_mode = "builder"
+                elif "common" in fname or "daily" in fname or "work" in fname:
+                    v_mode = "common"
                 else:
-                    v_mode = "home"
+                    v_mode = getattr(self, "village_mode", "home")
             if hasattr(self, "set_village_mode"):
                 self.set_village_mode(v_mode)
+            self.village_mode = v_mode
+
+            is_common = (v_mode in ("common", "daily", "desktop", "general", "work") or getattr(self, "village_mode", "home") == "common")
+
+            if not is_common:
+                # 1. Bring BlueStacks to the foreground
+                try:
+                    from anomaly_detector import focus_bluestacks_window, get_bluestacks_rect
+                    focus_bluestacks_window()
+                    time.sleep(0.3)
+                except Exception:
+                    pass
+
+                # 2. Align / scale coordinates if BlueStacks window is shifted from baseline
+                base = data.get("baseline_window_rect")
+                if base:
+                    self.baseline_window_rect = base
+                    try:
+                        curr = get_bluestacks_rect()
+                        if curr:
+                            curr_x, curr_y, curr_w, curr_h = curr
+                            base_x, base_y = base.get("x", curr_x), base.get("y", curr_y)
+                            base_w, base_h = base.get("w", curr_w), base.get("h", curr_h)
+                            dx = curr_x - base_x
+                            dy = curr_y - base_y
+                            if abs(dx) > 3 or abs(dy) > 3 or abs(curr_w - base_w) > 5 or abs(curr_h - base_h) > 5:
+                                scale_x = curr_w / float(base_w) if base_w > 0 else 1.0
+                                scale_y = curr_h / float(base_h) if base_h > 0 else 1.0
+                                for action in actions:
+                                    is_dummy_coord = (action.x == 0 and action.y == 0) or getattr(action, "click_type", "") in ("hotkey", "capacity_trigger")
+                                    if not is_dummy_coord:
+                                        rel_x = action.x - base_x
+                                        rel_y = action.y - base_y
+                                        action.x = int(curr_x + rel_x * scale_x)
+                                        action.y = int(curr_y + rel_y * scale_y)
+                                    if getattr(action, "drag_to_x", 0) or getattr(action, "drag_to_y", 0):
+                                        rel_dx = action.drag_to_x - base_x
+                                        rel_dy = action.drag_to_y - base_y
+                                        action.drag_to_x = int(curr_x + rel_dx * scale_x)
+                                        action.drag_to_y = int(curr_y + rel_dy * scale_y)
+                                    if getattr(action, "pixel2_x", 0) or getattr(action, "pixel2_y", 0):
+                                        rel_p2x = action.pixel2_x - base_x
+                                        rel_p2y = action.pixel2_y - base_y
+                                        action.pixel2_x = int(curr_x + rel_p2x * scale_x)
+                                        action.pixel2_y = int(curr_y + rel_p2y * scale_y)
+                                    if getattr(action, "recorded_events", None):
+                                        from gesture_recorder import shift_recorded_events
+                                        action.recorded_events = shift_recorded_events(
+                                            action.recorded_events,
+                                            base_x=base_x, base_y=base_y,
+                                            curr_x=curr_x, curr_y=curr_y,
+                                            scale_x=scale_x, scale_y=scale_y
+                                        )
+                                self._log(f"🪟 Auto-adjusted {len(actions)} sequence clicks by ({dx:+d}, {dy:+d} px) to match live BlueStacks position.")
+                    except Exception as align_err:
+                        self._log(f"⚠️ Window alignment notice: {align_err}")
+            else:
+                self._log("🌐 [Common Work] Daily life automation active: BlueStacks focus enforcement and window scaling bypassed.")
 
             settings = data.get("settings", {})
             if hasattr(self, "human_mode_var"):
@@ -5502,7 +6651,13 @@ class AutoClickerApp:
                 self.click_actions = actions
                 idx = 0
                 n = len(actions)
+                iteration_count = 0
+                max_iterations = max(1000, n * 50)
                 while idx < n and not self.stop_event.is_set():
+                    iteration_count += 1
+                    if iteration_count > max_iterations:
+                        self._log(f"⚠️ Sequence terminated: exceeded safety iteration limit ({max_iterations}) — probable infinite jump loop.")
+                        return False
                     while not self.pause_event.is_set():
                         if self.stop_event.is_set():
                             return False
@@ -5533,13 +6688,19 @@ class AutoClickerApp:
 
     def run_village_map_subroutine(self, chat_id: str = None) -> bool:
         """
-        Runs the 'rdc.json' (fallback 'raw data copied.json') sequence, extracts the village JSON
+        Runs the verified RD ('only reading or copying raw data inside a account.json') sequence, extracts the village JSON
         from the Windows clipboard, parses it with Town Hall gating, and posts
         the report to Telegram (and logs).
         """
+        ability_rd_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sequences", "abilities", "only reading or copying raw data inside a account.json")
         rdc_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sequences", "rdc.json")
         raw_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sequences", "raw data copied.json")
-        seq_path = rdc_path if os.path.isfile(rdc_path) else raw_path
+        if os.path.isfile(ability_rd_path):
+            seq_path = ability_rd_path
+        elif os.path.isfile(rdc_path):
+            seq_path = rdc_path
+        else:
+            seq_path = raw_path
         seq_name = os.path.basename(seq_path)
 
         if not os.path.isfile(seq_path):
@@ -5662,6 +6823,9 @@ class AutoClickerApp:
         the loop to re-synchronize from Step 1.
         Returns True if a wall dump was executed, False otherwise.
         """
+        if getattr(self, "village_mode", "home") == "common":
+            return False
+
         if not getattr(self, "auto_wall_dump_var", None) or not self.auto_wall_dump_var.get():
             return False
 
@@ -5748,8 +6912,14 @@ class AutoClickerApp:
         self.hud_btn.config(text="📊 PiP HUD")
 
     def set_village_mode(self, mode: str):
-        """Switches the active village mode between 'home' (Home Village) and 'builder' (Builder Base)."""
-        mode = "builder" if mode == "builder" else "home"
+        """Switches the active village mode between 'home' (Home Village), 'builder' (Builder Base), and 'common' (Common Work)."""
+        mode_str = str(mode).lower().strip() if mode else "home"
+        if mode_str in ("common", "daily", "desktop", "general", "work"):
+            mode = "common"
+        elif mode_str in ("builder", "bb"):
+            mode = "builder"
+        else:
+            mode = "home"
         self.village_mode = mode
         if hasattr(self, "village_mode_var"):
             self.village_mode_var.set(mode)
@@ -5758,9 +6928,18 @@ class AutoClickerApp:
             if mode == "home":
                 self.btn_mode_home.config(bg="#2e7d32", fg="#ffffff", activebackground="#1b5e20", activeforeground="#ffffff")
                 self.btn_mode_builder.config(bg="#f0f0f0", fg="#444444", activebackground="#d97706", activeforeground="#ffffff")
-            else:
+                if hasattr(self, "btn_mode_common"):
+                    self.btn_mode_common.config(bg="#f0f0f0", fg="#444444", activebackground="#1976d2", activeforeground="#ffffff")
+            elif mode == "builder":
                 self.btn_mode_home.config(bg="#f0f0f0", fg="#444444", activebackground="#1b5e20", activeforeground="#ffffff")
                 self.btn_mode_builder.config(bg="#d97706", fg="#ffffff", activebackground="#b45309", activeforeground="#ffffff")
+                if hasattr(self, "btn_mode_common"):
+                    self.btn_mode_common.config(bg="#f0f0f0", fg="#444444", activebackground="#1976d2", activeforeground="#ffffff")
+            else:  # common
+                self.btn_mode_home.config(bg="#f0f0f0", fg="#444444", activebackground="#1b5e20", activeforeground="#ffffff")
+                self.btn_mode_builder.config(bg="#f0f0f0", fg="#444444", activebackground="#d97706", activeforeground="#ffffff")
+                if hasattr(self, "btn_mode_common"):
+                    self.btn_mode_common.config(bg="#1976d2", fg="#ffffff", activebackground="#1565c0", activeforeground="#ffffff")
 
         if hasattr(self, "loot_tracker") and self.loot_tracker is not None:
             self.loot_tracker.village_mode = mode
@@ -5781,8 +6960,124 @@ class AutoClickerApp:
             else:
                 self.dark_box.pack_forget()
 
-        mode_name = "🏰 Home Village (3 Resources)" if mode == "home" else "🔨 Builder Base (2 Resources)"
+        if mode == "home":
+            mode_name = "🏰 Home Village (3 Resources)"
+        elif mode == "builder":
+            mode_name = "🔨 Builder Base (2 Resources)"
+        else:
+            mode_name = "🌐 Common Work (Daily Life Automation — Zero CoC Restrictions)"
         self._log(f"🔄 Switched Village Mode to {mode_name}")
+
+    def _load_active_account_slot(self) -> int:
+        """Load active account slot from config/active_account.json."""
+        active_file = os.path.join("config", "active_account.json")
+        if os.path.isfile(active_file):
+            try:
+                with open(active_file, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                    slot = int(d.get("slot", d.get("active_slot", d.get("slot_index", 1))))
+                    if 1 <= slot <= 5:
+                        return slot
+            except Exception:
+                pass
+        return 1
+
+    def _save_active_account_slot(self, slot: int) -> None:
+        """Persist active account slot to config/active_account.json."""
+        active_file = os.path.join("config", "active_account.json")
+        try:
+            os.makedirs(os.path.dirname(active_file), exist_ok=True)
+            acc_name = f"Slot {slot}"
+            acc_tag = ""
+            acc_th = 17
+            accounts_file = os.path.join("config", "accounts.json")
+            if os.path.isfile(accounts_file):
+                with open(accounts_file, "r", encoding="utf-8") as f:
+                    accs = json.load(f)
+                    for tag, d in accs.items():
+                        if d.get("slot_index") == slot:
+                            acc_name = d.get("name", acc_name)
+                            acc_tag = tag
+                            acc_th = d.get("th_level", acc_th)
+                            break
+            with open(active_file, "w", encoding="utf-8") as f:
+                json.dump({
+                    "slot": slot,
+                    "active_slot": slot,
+                    "name": acc_name,
+                    "tag": acc_tag,
+                    "th": acc_th
+                }, f, indent=2)
+        except Exception:
+            pass
+
+    def _refresh_account_selector_options(self) -> None:
+        """Populate account dropdown options from config/accounts.json."""
+        if not hasattr(self, "account_cb"):
+            return
+        accounts_file = os.path.join("config", "accounts.json")
+        options = []
+        default_names = {
+            1: ("Main TH17", 17),
+            2: ("Acc 2", 8),
+            3: ("Acc 3", 5),
+            4: ("Acc 4", 7),
+            5: ("Acc 5", 5)
+        }
+        live_info = {}
+        if os.path.isfile(accounts_file):
+            try:
+                with open(accounts_file, "r", encoding="utf-8") as f:
+                    accs = json.load(f)
+                    for tag, d in accs.items():
+                        s = d.get("slot_index")
+                        if s:
+                            live_info[int(s)] = (d.get("name", f"Slot {s}"), d.get("th_level", 1))
+            except Exception:
+                pass
+
+        for s in range(1, 6):
+            nm, th = live_info.get(s, default_names.get(s, (f"Slot {s}", 1)))
+            options.append(f"Slot {s}: {nm} (TH{th})")
+
+        self.account_cb["values"] = options
+        cur = getattr(self, "current_account_slot", 1)
+        if 1 <= cur <= len(options):
+            self.account_var.set(options[cur - 1])
+
+    def _on_account_selected(self, event=None) -> None:
+        """Handle user changing account dropdown."""
+        val = self.account_var.get()
+        if val.startswith("Slot "):
+            try:
+                slot = int(val.split(":")[0].replace("Slot", "").strip())
+                self.set_active_account_slot(slot)
+            except Exception:
+                pass
+
+    def set_active_account_slot(self, slot: int, tag: Optional[str] = None) -> None:
+        """Set active account slot, update UI, persist, and log."""
+        if not (1 <= slot <= 5):
+            return
+        old_slot = getattr(self, "current_account_slot", None)
+        self.current_account_slot = slot
+        self._save_active_account_slot(slot)
+        if hasattr(self, "account_cb"):
+            self._refresh_account_selector_options()
+
+        acc_name = f"Slot {slot}"
+        acc_th = "?"
+        try:
+            from brain.priority_manager import PriorityManager
+            pm = PriorityManager()
+            acc_info = pm.data.get("accounts", {}).get(str(slot), {})
+            acc_name = acc_info.get("name", acc_name)
+            acc_th = pm.get_account_th(str(slot))
+        except Exception:
+            pass
+
+        if old_slot != slot:
+            self._log(f"🔄 Switched Active Account Slot to Slot {slot}: {acc_name} (TH{acc_th})")
 
     def _read_resources_safe(self) -> dict:
         """Attempts to capture and read resources from BlueStacks window based on current village mode."""
@@ -5833,6 +7128,9 @@ class AutoClickerApp:
         Polls the BlueStacks screen waiting for cloud transition animation to clear
         and resource bars to become visible with valid digits.
         """
+        if getattr(self, "village_mode", "home") == "common":
+            return False
+
         if not hasattr(self, "auto_track_loot_var") or not self.auto_track_loot_var.get():
             return False
 
@@ -6048,21 +7346,21 @@ class AutoClickerApp:
 
     def _read_settings(self):
         """Read current settings from UI."""
-        self.human_mode = self.human_mode_var.get()
+        self.human_mode = self.human_mode_var.get() if hasattr(self, "human_mode_var") else getattr(self, "human_mode", True)
         try:
-            self.movement_speed = float(self.speed_var.get())
-        except ValueError:
+            self.movement_speed = float(self.speed_var.get()) if hasattr(self, "speed_var") else getattr(self, "movement_speed", 1.0)
+        except (ValueError, TypeError):
             self.movement_speed = 1.0
         try:
-            self.overshoot_chance = int(self.overshoot_var.get()) / 100.0
-        except ValueError:
+            self.overshoot_chance = (int(self.overshoot_var.get()) / 100.0) if hasattr(self, "overshoot_var") else getattr(self, "overshoot_chance", 0.3)
+        except (ValueError, TypeError):
             self.overshoot_chance = 0.3
         self.timing_sigma = 0.2
         try:
-            self.start_countdown_sec = int(self.countdown_var.get())
-        except ValueError:
+            self.start_countdown_sec = int(self.countdown_var.get()) if hasattr(self, "countdown_var") else getattr(self, "start_countdown_sec", 3)
+        except (ValueError, TypeError):
             self.start_countdown_sec = 3
-        self.beep_enabled = self.beep_var.get()
+        self.beep_enabled = self.beep_var.get() if hasattr(self, "beep_var") else getattr(self, "beep_enabled", False)
 
         if hasattr(self, "loop_mode_var"):
             self.loop_mode = self.loop_mode_var.get()
@@ -6081,9 +7379,35 @@ class AutoClickerApp:
 
     def _build_checks_config(self, action):
         """Construct full checks config including compound multi-pixel settings."""
+        is_non_click = getattr(action, "click_type", "") in (
+            "none", "check_only", "hotkey", "key", "press_key", "shortcut",
+            "capacity_trigger", "wall_dump_trigger",
+            "upgrade_priority_building", "priority_building",
+            "upgrade_priority_troop", "priority_troop",
+            "upgrade_priority_pet", "priority_pet",
+            "raid_decision", "raid_loot_read", "base_scan",
+            "read_code", "copy_code", "read_and_copy_code",
+            "setting", "setting_action", "settings",
+            "pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom",
+            "record", "record_gesture", "replay_record", "macro_record"
+        ) or (action.x <= 0 and action.y <= 0)
+
+        is_common = (getattr(self, "village_mode", "home") == "common")
+
+        # In Common mode, disable CoC-specific window focus & bounds constraints
+        if is_common:
+            check_focus = False
+            check_bounds = False
+        else:
+            check_focus = action.check_focus
+            # Non-click operations must never enforce coordinate screen bounds
+            check_bounds = action.check_bounds and not is_non_click
+
         return {
-            "check_focus": action.check_focus,
-            "check_bounds": action.check_bounds,
+            "check_focus": check_focus,
+            "check_bounds": check_bounds,
+            "is_non_click": is_non_click,
+            "click_type": getattr(action, "click_type", "left"),
             "check_pixel": action.check_pixel,
             "reference_color": action.reference_color,
             "pixel_tolerance": getattr(action, "pixel_tolerance", 30),
@@ -6114,6 +7438,18 @@ class AutoClickerApp:
         """
         msg = f"⚠️ {check_result.check_name}: {check_result.message}"
         self._log(msg)
+
+        # Screen Bounds failure can never be resolved by waiting in an idle loop
+        if check_result.check_name == "Screen Bounds":
+            if getattr(action, "click_type", "") in ("none", "check_only", "hotkey", "capacity_trigger") or (action.x <= 0 and action.y <= 0):
+                self._log("ℹ️ Bypassing screen bounds check for non-click operation.")
+                return "continue"
+            from input_sender import get_screen_size
+            sw, sh = get_screen_size()
+            action.x = max(0, min(sw - 1, action.x))
+            action.y = max(0, min(sh - 1, action.y))
+            self._log(f"🔧 Auto-clamped target to screen bounds: ({action.x}, {action.y})")
+            return "retry"
 
         if action.on_failure == FAIL_PAUSE_BEEP:
             if getattr(self, "beep_enabled", False):
@@ -6441,9 +7777,23 @@ class AutoClickerApp:
         """
         self.last_progress_time = time.time()
         self._highlight_step(action_index)
+        is_common = (getattr(self, "village_mode", "home") == "common")
 
-        # ── Battle Watcher Mode (Dynamic 0-55s multi-signal watcher) ──
-        if getattr(action, "pixel_logic", "") == "WATCH" and action.check_pixel:
+        # ── Auto-Detect Account Switch From Action Description (CoC-only) ──
+        if not is_common:
+            desc_l = (action.description or "").lower()
+            if "account switching to " in desc_l or "switch to slot " in desc_l or "switch to account " in desc_l:
+                for s_num in (1, 2, 3, 4, 5):
+                    if f"switching to {s_num}" in desc_l or f"switch to slot {s_num}" in desc_l or f"switch to account {s_num}" in desc_l:
+                        if getattr(self, "current_account_slot", 1) != s_num:
+                            self.set_active_account_slot(s_num)
+                        break
+                if "switching to main" in desc_l or "switch to main" in desc_l:
+                    if getattr(self, "current_account_slot", 1) != 1:
+                        self.set_active_account_slot(1)
+
+        # ── Battle Watcher Mode (Dynamic 0-55s multi-signal watcher, CoC-only) ──
+        if not is_common and getattr(action, "pixel_logic", "") == "WATCH" and action.check_pixel:
             return self._perform_watch_mode(action, action_index)
 
         # ── Builder Base Only: Stage 2 Priority & Return Home Sync ──
@@ -6483,9 +7833,184 @@ class AutoClickerApp:
                         )
                         return ("next", action_index + 1)
 
+        # ── Two-Finger Pinch / Zoom Gesture (Clamp Inward or Outward Motion) ──
+        if action.click_type in ("pinch", "zoom", "two_finger_pinch", "clamp", "climp", "pinch_zoom"):
+            if action.check_focus and not is_common and not check_bluestacks_focus():
+                self._log("⚠️ BlueStacks not focused for pinch/zoom — focusing window...")
+                try:
+                    from anomaly_detector import focus_bluestacks_window
+                    focus_bluestacks_window()
+                except Exception:
+                    pass
+                time.sleep(0.2)
+
+            p_dir = getattr(action, "pinch_direction", "zoom_out") or "zoom_out"
+            p_meth = getattr(action, "pinch_method", "auto") or "auto"
+            p_span = getattr(action, "pinch_span", 300) or 300
+            p_dur = getattr(action, "pinch_duration", 0.35) or 0.35
+            reps = max(1, action.repeat)
+
+            f1 = None
+            f2 = None
+            px1 = getattr(action, "pinch_x1", 0)
+            py1 = getattr(action, "pinch_y1", 0)
+            px2 = getattr(action, "pinch_x2", 0)
+            py2 = getattr(action, "pinch_y2", 0)
+            if (px1 > 0 or py1 > 0) and (px2 > 0 or py2 > 0):
+                f1 = (px1, py1)
+                f2 = (px2, py2)
+            elif action.x > 0 and action.drag_to_x > 0 and action.drag_to_y > 0:
+                f1 = (action.x, action.y)
+                f2 = (action.drag_to_x, action.drag_to_y)
+
+            box = None
+            if getattr(action, "box_x1", 0) > 0 and getattr(action, "box_x2", 0) > action.box_x1:
+                box = (action.box_x1, action.box_y1, action.box_x2, action.box_y2)
+
+            cx = action.x
+            cy = action.y
+            if cx <= 0 or cy <= 0:
+                rect = get_bluestacks_rect()
+                if rect:
+                    cx = rect[0] + rect[2] // 2
+                    cy = rect[1] + rect[3] // 2
+                else:
+                    sw, sh = get_screen_size()
+                    cx, cy = sw // 2, sh // 2
+
+            d_name = "Pinch In (Clamp Inwards / Zoom Out)" if p_dir == "zoom_out" else "Pinch Out (Move Outwards / Zoom In)"
+            icon = "🤏" if p_dir == "zoom_out" else "👐"
+            desc = action.description or d_name
+            f_info = f" [F1={f1}, F2={f2}]" if f1 and f2 else ""
+            self._log(f"{icon} [{action_index+1}] {desc} at ({cx},{cy}){f_info} [method={p_meth}, span={p_span}px, x{reps}]...")
+
+            from pinch_engine import perform_pinch_zoom
+            res = perform_pinch_zoom(
+                direction=p_dir,
+                method=p_meth,
+                f1=f1,
+                f2=f2,
+                box=box,
+                cx=cx,
+                cy=cy,
+                span=p_span,
+                duration_sec=p_dur,
+                repeat=reps,
+                logger_fn=self._log
+            )
+
+            # Delay to next op
+            delay = action.delay_to_next
+            if action.randomize_time > 0:
+                delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
+            delay = max(0.05, delay)
+            el = 0.0
+            while el < delay:
+                if self.stop_event.is_set():
+                    return ("stop", None)
+                if getattr(self, "emergency_restart_requested", False):
+                    self.emergency_restart_requested = False
+                    return ("restart", 0)
+                if not self.pause_event.is_set():
+                    time.sleep(0.1)
+                    continue
+                chunk = min(0.05, delay - el)
+                time.sleep(chunk)
+                el += chunk
+
+            succ = getattr(action, "on_success", SUCCESS_NEXT)
+            if succ == SUCCESS_JUMP:
+                return AutoClickerApp._resolve_jump_target(self, getattr(action, "jump_target", 1), action_index, "Success")
+            elif succ == SUCCESS_RESTART:
+                return ("restart", 0)
+            elif succ == SUCCESS_STOP:
+                return ("stop", None)
+            return ("next", action_index + 1)
+
+        # ── Recorded Screen Movement / Touch / Click Replay ──
+        if action.click_type in ("record", "record_gesture", "replay_record", "macro_record"):
+            if action.check_focus and not is_common and not check_bluestacks_focus():
+                self._log("⚠️ BlueStacks not focused for recorded replay — focusing window...")
+                try:
+                    from anomaly_detector import focus_bluestacks_window
+                    focus_bluestacks_window()
+                except Exception:
+                    pass
+                time.sleep(0.2)
+
+            rec_events = getattr(action, "recorded_events", None) or []
+            rec_speed = max(0.1, float(getattr(action, "record_speed", 1.0) or 1.0))
+            reps = max(1, action.repeat)
+            desc = action.description or "Recorded Gesture Replay"
+
+            if not rec_events:
+                self._log(f"⚠️ [{action_index+1}] {desc}: No recorded events found — routing to Failure Action.")
+                fail_act = getattr(action, "on_failure", FAIL_SKIP)
+                if fail_act == FAIL_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Failure")
+                elif fail_act == FAIL_RESTART:
+                    return ("restart", 0)
+                elif fail_act == FAIL_STOP:
+                    return ("stop", None)
+                return ("next", action_index + 1)
+
+            dur_s = float(rec_events[-1].get("t", 0.0))
+            self._log(f"🔴 [{action_index+1}] Replaying '{desc}' ({len(rec_events)} events, {dur_s:.2f}s @ {rec_speed:g}x, x{reps})...")
+
+            from gesture_recorder import replay_recorded_events
+            res = replay_recorded_events(
+                events=rec_events,
+                speed=rec_speed,
+                repeat=reps,
+                stop_event=self.stop_event,
+                pause_event=self.pause_event,
+                logger_fn=self._log
+            )
+
+            if res.get("stopped"):
+                return ("stop", None)
+
+            # Delay to next op
+            delay = action.delay_to_next
+            if action.randomize_time > 0:
+                delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
+            delay = max(0.05, delay)
+            el = 0.0
+            while el < delay:
+                if self.stop_event.is_set():
+                    return ("stop", None)
+                if getattr(self, "emergency_restart_requested", False):
+                    self.emergency_restart_requested = False
+                    return ("restart", 0)
+                if not self.pause_event.is_set():
+                    time.sleep(0.1)
+                    continue
+                chunk = min(0.05, delay - el)
+                time.sleep(chunk)
+                el += chunk
+
+            if res.get("success"):
+                succ = getattr(action, "on_success", SUCCESS_NEXT)
+                if succ == SUCCESS_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "jump_target", 1), action_index, "Success")
+                elif succ == SUCCESS_RESTART:
+                    return ("restart", 0)
+                elif succ == SUCCESS_STOP:
+                    return ("stop", None)
+                return ("next", action_index + 1)
+            else:
+                fail_act = getattr(action, "on_failure", FAIL_SKIP)
+                if fail_act == FAIL_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Failure")
+                elif fail_act == FAIL_RESTART:
+                    return ("restart", 0)
+                elif fail_act == FAIL_STOP:
+                    return ("stop", None)
+                return ("next", action_index + 1)
+
         # ── Zoom Out Action (Ctrl + Minus) ──
         if action.click_type == "zoom_out":
-            if action.check_focus and not check_bluestacks_focus():
+            if action.check_focus and not is_common and not check_bluestacks_focus():
                 self._log("⚠️ BlueStacks not focused for zoom_out — waiting briefly...")
                 time.sleep(0.3)
             reps = max(1, action.repeat)
@@ -6518,6 +8043,10 @@ class AutoClickerApp:
 
         # ── Read / Track Loot Action (pure scan, no click) ──
         if action.click_type in ("read_loot", "track_loot"):
+            if is_common:
+                desc = action.description or "Read / Track Loot"
+                self._log(f"ℹ️ [{action_index+1}] {desc}: Skipped (Common mode active - zero CoC tracking)")
+                return ("next", action_index + 1)
             desc = action.description or "Read / Track Loot"
             self._log(f"📊 [{action_index+1}] {desc} — Scanning resources...")
             if hasattr(self, "loot_tracker") and not self.loot_tracker.is_active:
@@ -6567,7 +8096,7 @@ class AutoClickerApp:
                 elif isinstance(outcome, tuple) and outcome[0] == "jump":
                     return outcome
 
-            if action.check_focus and not check_bluestacks_focus():
+            if action.check_focus and not is_common and not check_bluestacks_focus():
                 self._log("⚠️ BlueStacks not focused for drag — waiting briefly...")
                 time.sleep(0.3)
             dx_end = getattr(action, "drag_to_x", action.x)
@@ -6794,6 +8323,124 @@ class AutoClickerApp:
                         return ("jump", action_index)
                 return ("next", action_index + 1)
 
+        # ── Priority Upgrade Selection (Buildings, Troops, Pets) ──
+        if action.click_type in (
+            "upgrade_priority_building", "priority_building",
+            "upgrade_priority_troop", "priority_troop",
+            "upgrade_priority_pet", "priority_pet"
+        ):
+            category = "buildings"
+            if "troop" in action.click_type:
+                category = "troops"
+            elif "pet" in action.click_type:
+                category = "pets"
+
+            desc = action.description or f"Select Priority {category.title()}"
+            act_slot = getattr(action, "account_slot", None)
+            if act_slot and str(act_slot).strip().isdigit() and int(act_slot) in (1, 2, 3, 4, 5):
+                slot = int(act_slot)
+            else:
+                # 1. Check UI combobox if available
+                slot = None
+                if hasattr(self, "account_var"):
+                    val = self.account_var.get()
+                    if val.startswith("Slot "):
+                        try:
+                            slot = int(val.split(":")[0].replace("Slot", "").strip())
+                        except Exception:
+                            pass
+                # 2. Check config/active_account.json
+                if slot is None or slot not in (1, 2, 3, 4, 5):
+                    slot = self._load_active_account_slot()
+                # 3. Fallback to current_account_slot or 1
+                if slot is None or slot not in (1, 2, 3, 4, 5):
+                    slot = getattr(self, "current_account_slot", 1)
+
+            # Ensure runtime synchronization across all modules
+            self.current_account_slot = slot
+            self._save_active_account_slot(slot)
+
+            acc_name = f"Slot {slot}"
+            acc_th = "?"
+            try:
+                from brain.priority_manager import PriorityManager
+                pm = PriorityManager()
+                acc_info = pm.data.get("accounts", {}).get(str(slot), {})
+                acc_name = acc_info.get("name", acc_name)
+                acc_th = pm.get_account_th(str(slot))
+            except Exception:
+                pass
+
+            self._log(f"🎯 [{action_index+1}] {desc} — Locating top priority {category} for Slot {slot} ({acc_name} - TH{acc_th})...")
+            auto_open = getattr(action, "auto_open", True)
+            if category == "troops":
+                if not hasattr(self, "army_lab_scanner") or self.army_lab_scanner is None:
+                    from builder_vision import ArmyLabVisionScanner
+                    self.army_lab_scanner = ArmyLabVisionScanner(stop_event=self.stop_event, logger=self._log)
+                res = self.army_lab_scanner.select_priority_troop(slot_index=slot, auto_open=auto_open)
+            elif category == "pets":
+                if not hasattr(self, "hero_pet_scanner") or self.hero_pet_scanner is None:
+                    from builder_vision import HeroPetVisionScanner
+                    self.hero_pet_scanner = HeroPetVisionScanner(stop_event=self.stop_event, logger=self._log)
+                res = self.hero_pet_scanner.select_priority_pet(slot_index=slot, auto_open=auto_open)
+            else:
+                if not hasattr(self, "building_hero_scanner") or self.building_hero_scanner is None:
+                    from builder_vision import BuildingHeroVisionScanner
+                    self.building_hero_scanner = BuildingHeroVisionScanner(stop_event=self.stop_event, logger=self._log)
+                res = self.building_hero_scanner.select_priority_building(slot_index=slot, auto_open=auto_open)
+            if res and res.get("success"):
+                t_name = res.get("matched_name", res.get("target", "Target"))
+                t_lvl = f" ➔ Lvl {res.get('target_level')}" if res.get("target_level") else ""
+                self._log(f"✅ [{action_index+1}] {desc}: Selected '{t_name}'{t_lvl} in menu (Ready for confirmation click).")
+                delay = action.delay_to_next
+                if action.randomize_time > 0:
+                    delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
+                delay = max(0.05, delay)
+                el = 0.0
+                while el < delay:
+                    if self.stop_event.is_set():
+                        return ("stop", None)
+                    if getattr(self, "emergency_restart_requested", False):
+                        self.emergency_restart_requested = False
+                        return ("restart", 0)
+                    if not self.pause_event.is_set():
+                        time.sleep(0.1)
+                        continue
+                    chunk = min(0.05, delay - el)
+                    time.sleep(chunk)
+                    el += chunk
+
+                succ = getattr(action, "on_success", SUCCESS_NEXT)
+                if succ == SUCCESS_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "jump_target", 1), action_index, "Success")
+                elif succ == SUCCESS_RESTART:
+                    return ("restart", 0)
+                elif succ == SUCCESS_STOP:
+                    return ("stop", None)
+                return ("next", action_index + 1)
+            else:
+                err_msg = res.get("error", "Priority upgrade target not found") if res else "Unknown vision error"
+                self._log(f"⚠️ [{action_index+1}] {desc}: {err_msg}")
+                fail = getattr(action, "on_failure", FAIL_SKIP)
+                if fail == FAIL_SKIP:
+                    return ("next", action_index + 1)
+                elif fail == FAIL_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Failure")
+                elif fail == FAIL_PAUSE_BEEP:
+                    res = self._pause_sequence(reason=f"Priority {category} selection failure")
+                    if res == "stop":
+                        return ("stop", None)
+                    return ("next", action_index + 1)
+                elif fail == FAIL_BEEP_ONLY:
+                    if getattr(self, "beep_enabled", True):
+                        beep_async(beep_warning, count=1, freq=800, duration_ms=300)
+                    return ("next", action_index + 1)
+                elif fail == FAIL_WAIT_RETRY:
+                    delay = max(0.2, action.delay_to_next)
+                    time.sleep(delay)
+                    return ("jump", action_index)
+                return ("next", action_index + 1)
+
         # ── Record Info Action (Collect Written Info Cards) ──
         if action.click_type in ("record_info", "collect_info", "scan_info"):
             desc = action.description or "Record Info Cards"
@@ -6885,6 +8532,237 @@ class AutoClickerApp:
                         if found:
                             return ("next", action_index + 1)
                         self._log(f"⏱ Timeout ({int(timeout)}s) reached waiting for Record Info cards. Executing Timeout Action...")
+                        if t_action == "jump":
+                            return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Timeout")
+                        elif t_action == "restart":
+                            return ("restart", 0)
+                        elif t_action == "stop":
+                            return ("stop", None)
+                        return ("next", action_index + 1)
+                    else:
+                        delay = max(0.2, action.delay_to_next)
+                        time.sleep(delay)
+                        return ("jump", action_index)
+                return ("next", action_index + 1)
+
+        # ── Read & Copy Numerical Code Action (Clipboard Extractor) ──
+        if action.click_type in ("read_code", "copy_code", "read_and_copy_code"):
+            desc = action.description or "Read & Copy Code"
+            bx1 = getattr(action, "box_x1", 0)
+            by1 = getattr(action, "box_y1", 0)
+            bx2 = getattr(action, "box_x2", 0)
+            by2 = getattr(action, "box_y2", 0)
+            if bx1 == 0 and bx2 == 0 and getattr(action, "drag_to_x", 0) > 0:
+                bx1, by1 = action.x, action.y
+                bx2, by2 = action.drag_to_x, action.drag_to_y
+
+            if bx2 <= bx1 or by2 <= by1:
+                if action.x > 0 and action.y > 0:
+                    bx1 = max(0, action.x - 150)
+                    by1 = max(0, action.y - 30)
+                    bx2 = action.x + 150
+                    by2 = action.y + 30
+                else:
+                    bx1, by1, bx2, by2 = (0, 0, 500, 100)
+
+            box = (bx1, by1, bx2, by2)
+            self._log(f"🔢 [{action_index+1}] {desc} — Scanning screen box ({bx1}, {by1}) ➔ ({bx2}, {by2}) for numerical code...")
+
+            from code_reader import read_code_from_box
+            res = read_code_from_box(box)
+            code = res.get("code")
+
+            if not code:
+                timeout = getattr(action, "wait_timeout", 0.0)
+                if timeout > 0:
+                    start_w = time.time()
+                    self._log(f"⏳ [{action_index+1}] Code not yet visible. Waiting up to {int(timeout)}s for code to appear...")
+                    while not self.stop_event.is_set() and (time.time() - start_w) < timeout:
+                        if not self.pause_event.is_set():
+                            time.sleep(0.1)
+                            continue
+                        time.sleep(max(0.5, min(1.5, action.delay_to_next)))
+                        res = read_code_from_box(box)
+                        code = res.get("code")
+                        if code:
+                            break
+
+            if code:
+                raw_text = res.get("raw_text", "")
+                self._log(f"📋 [{action_index+1}] {desc} — Extracted numerical code '{code}' and copied to clipboard! (Raw: '{raw_text}')")
+
+                delay = action.delay_to_next
+                if action.randomize_time > 0:
+                    delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
+                delay = max(0.05, delay)
+                el = 0.0
+                while el < delay:
+                    if self.stop_event.is_set():
+                        return ("stop", None)
+                    if getattr(self, "emergency_restart_requested", False):
+                        self.emergency_restart_requested = False
+                        return ("restart", 0)
+                    if not self.pause_event.is_set():
+                        time.sleep(0.1)
+                        continue
+                    chunk = min(0.05, delay - el)
+                    time.sleep(chunk)
+                    el += chunk
+
+                succ = getattr(action, "on_success", SUCCESS_NEXT)
+                if succ == SUCCESS_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "jump_target", 1), action_index, "Success")
+                elif succ == SUCCESS_RESTART:
+                    return ("restart", 0)
+                elif succ == SUCCESS_STOP:
+                    return ("stop", None)
+                return ("next", action_index + 1)
+            else:
+                err_msg = res.get("error", "No numerical code detected")
+                self._log(f"⚠️ [{action_index+1}] {desc}: {err_msg}")
+                fail = getattr(action, "on_failure", FAIL_WAIT_RETRY)
+                if fail == FAIL_SKIP:
+                    return ("next", action_index + 1)
+                elif fail == FAIL_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Failure")
+                elif fail == FAIL_PAUSE_BEEP:
+                    res_p = self._pause_sequence(reason="Read code failure")
+                    if res_p == "stop":
+                        return ("stop", None)
+                    return ("next", action_index + 1)
+                elif fail == FAIL_BEEP_ONLY:
+                    if getattr(self, "beep_enabled", True):
+                        beep_async(beep_warning, count=1, freq=800, duration_ms=300)
+                    return ("next", action_index + 1)
+                elif fail == FAIL_WAIT_RETRY:
+                    timeout = getattr(action, "wait_timeout", 0.0)
+                    t_action = getattr(action, "timeout_action", "jump")
+                    if timeout > 0:
+                        self._log(f"⏱ Timeout ({int(timeout)}s) reached waiting for numerical code. Executing Timeout Action...")
+                        if t_action == "jump":
+                            return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Timeout")
+                        elif t_action == "restart":
+                            return ("restart", 0)
+                        elif t_action == "stop":
+                            return ("stop", None)
+                        return ("next", action_index + 1)
+                    else:
+                        delay = max(0.2, action.delay_to_next)
+                        time.sleep(delay)
+                        return ("jump", action_index)
+                return ("next", action_index + 1)
+
+        # ── Setting Action (Find Described Box / Element on Screen or DOM and Click It) ──
+        if action.click_type in ("setting", "setting_action", "settings"):
+            desc = action.description or "Setting Find & Click"
+            query = getattr(action, "setting_query", "720P | Smart Ratio | 5s") or "720P | Smart Ratio | 5s"
+            strategy = getattr(action, "setting_strategy", "auto") or "auto"
+            click_target = getattr(action, "setting_click_target", "center") or "center"
+
+            bx1 = getattr(action, "box_x1", 0)
+            by1 = getattr(action, "box_y1", 0)
+            bx2 = getattr(action, "box_x2", 0)
+            by2 = getattr(action, "box_y2", 0)
+            if bx1 == 0 and bx2 == 0 and getattr(action, "drag_to_x", 0) > 0:
+                bx1, by1 = action.x, action.y
+                bx2, by2 = action.drag_to_x, action.drag_to_y
+
+            box = (bx1, by1, bx2, by2) if (bx2 > bx1 and by2 > by1) else None
+            box_str = f" in Box ({bx1}, {by1})➔({bx2}, {by2})" if box else " (Full Screen / Browser)"
+            self._log(f"⚙️ [{action_index+1}] {desc} — Locating described box '{query}' (strategy: {strategy}){box_str}...")
+
+            from setting_finder import find_and_locate_setting_box
+            res = find_and_locate_setting_box(query, search_box=box, strategy=strategy, click_target=click_target)
+            found = res.get("found", False)
+
+            if not found:
+                timeout = getattr(action, "wait_timeout", 0.0)
+                if timeout > 0:
+                    start_w = time.time()
+                    self._log(f"⏳ [{action_index+1}] Setting box not yet visible. Waiting up to {int(timeout)}s...")
+                    while not self.stop_event.is_set() and (time.time() - start_w) < timeout:
+                        if not self.pause_event.is_set():
+                            time.sleep(0.1)
+                            continue
+                        time.sleep(max(0.4, min(1.2, action.delay_to_next)))
+                        res = find_and_locate_setting_box(query, search_box=box, strategy=strategy, click_target=click_target)
+                        found = res.get("found", False)
+                        if found:
+                            break
+
+            if found:
+                click_x = res["click_x"]
+                click_y = res["click_y"]
+                strat_used = res.get("strategy_used", strategy)
+                conf = res.get("confidence", 1.0)
+                bounds = res.get("box", (0, 0, 0, 0))
+                self._log(f"🎯 [{action_index+1}] {desc} — Found box at {bounds} via {strat_used.upper()} (conf: {conf:.2f}). Clicking target ({click_x}, {click_y}) [{click_target}]...")
+
+                # Apply click randomization / human movement if enabled
+                if self.human_mode:
+                    move_with_overshoot(
+                        click_x, click_y,
+                        overshoot_chance=self.overshoot_chance,
+                        speed=self.movement_speed
+                    )
+                else:
+                    set_cursor_pos(click_x, click_y)
+
+                btn_type = getattr(action, "button", "left") or "left"
+                if btn_type == "double":
+                    send_double_click(click_x, click_y)
+                else:
+                    send_click(click_x, click_y, button=btn_type)
+
+                # Delay after click
+                delay = action.delay_to_next
+                if action.randomize_time > 0:
+                    delay = lognormal_delay(delay, sigma=min(0.4, action.randomize_time / delay if delay > 0 else 0.2))
+                delay = max(0.05, delay)
+                el = 0.0
+                while el < delay:
+                    if self.stop_event.is_set():
+                        return ("stop", None)
+                    if getattr(self, "emergency_restart_requested", False):
+                        self.emergency_restart_requested = False
+                        return ("restart", 0)
+                    if not self.pause_event.is_set():
+                        time.sleep(0.1)
+                        continue
+                    chunk = min(0.05, delay - el)
+                    time.sleep(chunk)
+                    el += chunk
+
+                succ = getattr(action, "on_success", SUCCESS_NEXT)
+                if succ == SUCCESS_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "jump_target", 1), action_index, "Success")
+                elif succ == SUCCESS_RESTART:
+                    return ("restart", 0)
+                elif succ == SUCCESS_STOP:
+                    return ("stop", None)
+                return ("next", action_index + 1)
+            else:
+                err_msg = res.get("error", "Described setting box not found")
+                self._log(f"⚠️ [{action_index+1}] {desc}: {err_msg}")
+                fail = getattr(action, "on_failure", FAIL_WAIT_RETRY)
+                if fail == FAIL_SKIP:
+                    return ("next", action_index + 1)
+                elif fail == FAIL_JUMP:
+                    return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Failure")
+                elif fail == FAIL_PAUSE_BEEP:
+                    res_p = self._pause_sequence(reason="Setting element not found")
+                    if res_p == "stop":
+                        return ("stop", None)
+                    return ("next", action_index + 1)
+                elif fail == FAIL_BEEP_ONLY:
+                    if getattr(self, "beep_enabled", True):
+                        beep_async(beep_warning, count=1, freq=800, duration_ms=300)
+                    return ("next", action_index + 1)
+                elif fail == FAIL_WAIT_RETRY:
+                    timeout = getattr(action, "wait_timeout", 0.0)
+                    t_action = getattr(action, "timeout_action", "jump")
+                    if timeout > 0:
+                        self._log(f"⏱ Timeout ({int(timeout)}s) reached waiting for setting box. Executing Timeout Action...")
                         if t_action == "jump":
                             return AutoClickerApp._resolve_jump_target(self, getattr(action, "fail_jump_target", 1), action_index, "Timeout")
                         elif t_action == "restart":
@@ -7490,7 +9368,7 @@ class AutoClickerApp:
                 elapsed += chunk
 
         # ── Check Cart Collection / Mid-loop Resource Changes ──
-        if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get() and hasattr(self, "loot_tracker") and self.loot_tracker.is_active:
+        if not is_common and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get() and hasattr(self, "loot_tracker") and self.loot_tracker.is_active:
             desc_lower = (action.description or "").lower()
             if any(k in desc_lower for k in ("collect", "cancel", "cart", "attack")):
                 try:
@@ -7544,7 +9422,7 @@ class AutoClickerApp:
         self._log(f"⌨️ [{action_index+1}] {desc} — Triggering '{formatted}' (x{repeat_count})...")
 
         # 1. Window focus handling
-        if getattr(action, "check_focus", True):
+        if getattr(action, "check_focus", True) and getattr(self, "village_mode", "home") != "common":
             if not check_bluestacks_focus():
                 focus_bluestacks_window()
                 time.sleep(0.08)
@@ -7579,7 +9457,7 @@ class AutoClickerApp:
             verification_passed = True
 
         elif verify_mode == HOTKEY_VERIFY_FOCUS:
-            verification_passed = check_bluestacks_focus()
+            verification_passed = check_bluestacks_focus() if getattr(self, "village_mode", "home") != "common" else True
             if not verification_passed:
                 fail_reason = "BlueStacks window lost focus during keypress"
 
@@ -7945,7 +9823,7 @@ class AutoClickerApp:
                     self._log(f"── Loop {iteration} ({elapsed_min:.1f}/{total_min:.0f} min) ──")
 
                 # If returning to home village on subsequent loops, wait for clouds to clear & update loot
-                if iteration > 1 and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+                if iteration > 1 and getattr(self, "village_mode", "home") != "common" and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
                     self._wait_and_update_loot(iteration=iteration, max_wait_sec=12.0)
 
                 n_actions = len(self.click_actions)
@@ -7988,14 +9866,14 @@ class AutoClickerApp:
                         break
                     elif outcome == "restart":
                         # Match ended & Return Home clicked: wait for clouds to clear & update loot
-                        if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+                        if getattr(self, "village_mode", "home") != "common" and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
                             self._wait_and_update_loot(iteration=iteration + 1, max_wait_sec=12.0)
                         self.last_progress_time = time.time()
                         break
                     elif outcome == "jump":
                         # If jumping back to step 1 (home village), break to outer loop so count/duration are honored
                         if next_target == 0:
-                            if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+                            if getattr(self, "village_mode", "home") != "common" and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
                                 self._wait_and_update_loot(iteration=iteration + 1, max_wait_sec=12.0)
                             self.last_progress_time = time.time()
                             break
@@ -8100,6 +9978,17 @@ class AutoClickerApp:
         if hasattr(self, "pin_manager") and self.pin_manager.visible:
             self.pin_manager.hide()
 
+        # Synchronize active account slot from toolbar combobox
+        if hasattr(self, "account_var"):
+            val = self.account_var.get()
+            if val.startswith("Slot "):
+                try:
+                    s_active = int(val.split(":")[0].replace("Slot", "").strip())
+                    if 1 <= s_active <= 5:
+                        self.set_active_account_slot(s_active)
+                except Exception:
+                    pass
+
         self.is_running = True
         self.is_paused = False
         self.stop_event.clear()
@@ -8115,7 +10004,7 @@ class AutoClickerApp:
         self.status_label.config(text="▶️ RUNNING", foreground="green")
 
         # Start loot analytics session & record starting baseline
-        if hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
+        if getattr(self, "village_mode", "home") != "common" and hasattr(self, "auto_track_loot_var") and self.auto_track_loot_var.get():
             self.loot_tracker.start_session()
             init_res = self._read_resources_safe()
             if init_res.get("success"):
@@ -8276,6 +10165,22 @@ class AutoClickerApp:
             self.root.after(0, self._pause_clicker)
         else:
             self._pause_clicker()
+
+    # ═══════════════════════════════════════════════════════════════════
+    #  UPGRADE PRIORITY MANAGER DIALOG
+    # ═══════════════════════════════════════════════════════════════════
+
+    def _open_priority_manager_dialog(self):
+        """Opens dedicated Upgrade Priority Manager GUI across all 5 accounts."""
+        try:
+            from priority_ui import PriorityManagerUI
+            PriorityManagerUI(
+                master=self.root,
+                initial_slot=getattr(self, "current_account_slot", 1),
+                on_slot_change=self.set_active_account_slot
+            )
+        except Exception as e:
+            messagebox.showerror("Error", f"Could not launch Priority Manager: {e}", parent=self.root)
 
     # ═══════════════════════════════════════════════════════════════════
     #  TELEGRAM BOT DIALOG

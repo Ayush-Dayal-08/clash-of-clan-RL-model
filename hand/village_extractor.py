@@ -2,6 +2,7 @@
 Village Extractor: Motor skill for extracting live village JSON from BlueStacks via 'rdc.json' macro and clipboard.
 """
 
+import os
 import json
 import time
 import logging
@@ -20,7 +21,15 @@ class VillageExtractor:
 
     def extract_village_data(self, command: Command) -> Event:
         """Trigger sequence to copy village data and read Windows clipboard."""
-        seq_name = command.payload.get("sequence_name", "rdc.json")
+        default_ability = os.path.join("abilities", "only reading or copying raw data inside a account.json")
+        req_name = command.payload.get("sequence_name")
+        if req_name and req_name != "rdc.json":
+            seq_name = req_name
+        elif os.path.isfile(os.path.join("sequences", default_ability)):
+            seq_name = default_ability
+        else:
+            seq_name = req_name or "rdc.json"
+
         logger.info(f"Extracting village data using sequence '{seq_name}' (live_mode={self.live_mode})...")
 
         if self.live_mode:

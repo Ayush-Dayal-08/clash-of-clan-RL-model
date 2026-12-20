@@ -1,3 +1,38 @@
 __pycache__/
 *.pyc
 snapshot_backup_hardware_cursor/
+# Added by code-review-graph
+.code-review-graph/
+
+# Secrets & local credentials
+telegram_config.json
+.env
+*.env
+_last_clipboard_dump.json
+
+# Machine-specific RDP scripts & Windows system binaries/passwords
+rdp_dual_session/
+Fix_Concurrent_RDP.bat
+Disconnect_RDP_Keep_Alive.bat
+*.lnk
+
+# Local runtime logs, snapshots, scratch & caches
+logs/
+_snapshots/
+scratch/
+reports/
+.pytest_cache/
+loot_analytics.json
+
+# Future ranked_rl/ large weights, checkpoints, venv & external clones
+external/
+ranked_rl/.venv/
+ranked_rl/data/external_weights/
+ranked_rl/brain/checkpoints/
+*.apk
+*.so
+*.tar
+*.tar.gz
+*.pt
+*.onnx
+*.mlmodel

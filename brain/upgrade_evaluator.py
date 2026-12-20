@@ -85,6 +85,15 @@ class UpgradeEvaluator:
             "reason": str
           }
         """
+        # RULE 0: All Builders Occupied -> Wall Dumping Unavailable
+        if account.free_builders == 0:
+            return {
+                "action": "FARM_FULL_RESOURCES_NO_DUMP",
+                "target_upgrade": None,
+                "walls_to_dump": 0,
+                "reason": f"All {account.builder_count} builders are busy (earliest unlock in {account.earliest_free_sec/3600:.1f}h). Wall dumping unavailable. Farm to fill resources to full capacity."
+            }
+
         # RULE 1: Active Builder Potion Override (100% Builder Occupancy)
         if account.potion_speed > 1.0 or account.potion_remaining_sec > 0:
             best_upgrade = self._find_longest_upgrade(available_upgrades, current_gold, current_elixir)

@@ -1,0 +1,177 @@
+{
+  "name": "Master Brain Autonomous Sequence",
+  "description": "User-configured 24/7 autonomous village management sequence",
+  "version": "2.1",
+  "steps": [
+    {
+      "id": 1,
+      "name": "Refresh Raw Village Data & OS Timers",
+      "enabled": true,
+      "step_type": "RUN_ABILITY",
+      "target": "collect_raw_data",
+      "condition": null,
+      "then_action": null,
+      "else_action": null,
+      "python_code": "",
+      "payload": {},
+      "comment": "Reads live village JSON, registers builder/lab/pet timers on OS Clock, and detects slot."
+    },
+    {
+      "id": 2,
+      "name": "Check Workable Builders & Upgrade Defense / Hero",
+      "enabled": true,
+      "step_type": "CONDITION_BRANCH",
+      "target": "",
+      "condition": {
+        "variable": "workable_free_builders",
+        "operator": ">",
+        "value": 0,
+        "logic": "AND",
+        "variable2": "has_actionable_building",
+        "operator2": "is_true",
+        "value2": true
+      },
+      "then_action": {
+        "type": "RUN_ABILITY",
+        "target": "upgrade_building",
+        "jump_to": 1
+      },
+      "else_action": {
+        "type": "CONTINUE"
+      },
+      "python_code": "",
+      "payload": {},
+      "comment": "Upgrades next prioritized building/hero if builder is workable and target is idle (1-builder-per-building)."
+    },
+    {
+      "id": 3,
+      "name": "Check Laboratory Idle & Upgrade Troop / Spell",
+      "enabled": true,
+      "step_type": "CONDITION_BRANCH",
+      "target": "",
+      "condition": {
+        "variable": "lab_idle",
+        "operator": "is_true",
+        "value": true,
+        "logic": "AND",
+        "variable2": "has_actionable_troop",
+        "operator2": "is_true",
+        "value2": true
+      },
+      "then_action": {
+        "type": "RUN_ABILITY",
+        "target": "upgrade_troop",
+        "jump_to": 1
+      },
+      "else_action": {
+        "type": "CONTINUE"
+      },
+      "python_code": "",
+      "payload": {},
+      "comment": "Starts next lab troop or spell research when laboratory is idle."
+    },
+    {
+      "id": 4,
+      "name": "Check Pet House Idle & Upgrade Hero Pet",
+      "enabled": true,
+      "step_type": "CONDITION_BRANCH",
+      "target": "",
+      "condition": {
+        "variable": "pet_idle",
+        "operator": "is_true",
+        "value": true,
+        "logic": "AND",
+        "variable2": "has_actionable_pet",
+        "operator2": "is_true",
+        "value2": true
+      },
+      "then_action": {
+        "type": "RUN_ABILITY",
+        "target": "upgrade_pet",
+        "jump_to": 1
+      },
+      "else_action": {
+        "type": "CONTINUE"
+      },
+      "python_code": "",
+      "payload": {},
+      "comment": "Starts next hero pet upgrade when Pet House is idle."
+    },
+    {
+      "id": 5,
+      "name": "Check Dumping Farming (Toggle or OS Clock Window)",
+      "enabled": true,
+      "step_type": "CONDITION_BRANCH",
+      "target": "",
+      "condition": {
+        "variable": "dumping_active",
+        "operator": "is_true",
+        "value": true
+      },
+      "then_action": {
+        "type": "RUN_ABILITY",
+        "target": "dumping_farming",
+        "jump_to": 1
+      },
+      "else_action": {
+        "type": "CONTINUE"
+      },
+      "python_code": "",
+      "payload": {},
+      "comment": "Farms with wall dumping when Dumping Toggle is ON or during OS Clock Schedule window."
+    },
+    {
+      "id": 6,
+      "name": "Always-Full-Resources Guarantee (No Dumping Refill)",
+      "enabled": true,
+      "step_type": "CONDITION_BRANCH",
+      "target": "",
+      "condition": {
+        "variable": "storages_confirmed_full",
+        "operator": "is_false",
+        "value": false,
+        "logic": "AND",
+        "variable2": "always_refill_enabled",
+        "operator2": "is_true",
+        "value2": true
+      },
+      "then_action": {
+        "type": "RUN_ABILITY",
+        "target": "refill_resources",
+        "jump_to": 1
+      },
+      "else_action": {
+        "type": "CONTINUE"
+      },
+      "python_code": "",
+      "payload": {},
+      "comment": "Fills storages to 100% capacity before sleeping or going idle."
+    },
+    {
+      "id": 7,
+      "name": "Sleep Until Next Independent OS Clock Timer",
+      "enabled": true,
+      "step_type": "WAIT_OS_CLOCK",
+      "target": "",
+      "condition": null,
+      "then_action": null,
+      "else_action": null,
+      "python_code": "",
+      "payload": {},
+      "comment": "All tasks handled & storages full — sleeps until exact OS time an upgrade finishes."
+    },
+    {
+      "id": 8,
+      "name": "Loop Back to Step 1",
+      "enabled": true,
+      "step_type": "JUMP_TO_STEP",
+      "target": "1",
+      "condition": null,
+      "then_action": null,
+      "else_action": null,
+      "python_code": "",
+      "payload": {},
+      "comment": "Loops back to step 1 to re-evaluate on wake."
+    }
+  ]
+}

@@ -29,16 +29,19 @@ class GlobalMemoryGraph:
 
         parsed = self._analyzer.parse_village(raw_json)
         
-        # 1. Builders & Timers
-        active_builders = parsed.get("active_home_builders", [])
-        busy_count = len(active_builders)
+        # 1. Builders & Timers (Buildings + Heroes both consume home builders)
+        active_buildings = parsed.get("active_home_builders", [])
+        active_heroes = parsed.get("active_heroes", [])
+        busy_count = len(active_buildings) + len(active_heroes)
+
         # Builder Huts (1000015) count + B.O.B (1000064)
         b_huts = sum(b.get("cnt", 1) for b in raw_json.get("buildings", []) if b.get("data") == 1000015)
         bob_huts = sum(b.get("cnt", 1) for b in raw_json.get("buildings", []) if b.get("data") == 1000064)
-        total_builders = max(2, b_huts + bob_huts)
-        free_builders = max(0, total_builders - busy_count)
+        total_builders = raw_json.get("builder_count") if "builder_count" in raw_json else max(2, b_huts + bob_huts)
+        free_builders = raw_json.get("free_builders") if "free_builders" in raw_json else max(0, total_builders - busy_count)
         
-        timers = [b["remaining_sec"] for b in active_builders]
+        all_busy = active_buildings + active_heroes
+        timers = [b["remaining_sec"] for b in all_busy if "remaining_sec" in b]
         earliest_free_sec = min(timers) if timers else 0.0
 
         # 2. Potion Boosts
@@ -46,8 +49,25 @@ class GlobalMemoryGraph:
         builder_potion_sec = float(raw_boosts.get("builder_boost", 0))
         potion_speed = 10.0 if builder_potion_sec > 0 else 1.0
 
+        existing_acc = self.accounts.get(tag)
+
         # 3. Walls & Wall Capacity
-        th_level = parsed.get("th_level", 1)
+        candidate_th = raw_json.get("th_level") or parsed.get("th_level")
+        if candidate_th and candidate_th > 1:
+            th_level = candidate_th
+        elif existing_acc and existing_acc.th_level > 1:
+            th_level = existing_acc.th_level
+        else:
+            th_level = candidate_th or 1
+
+        candidate_lab = raw_json.get("lab_level") or parsed.get("lab_level")
+        if candidate_lab and candidate_lab > 1:
+            lab_level = candidate_lab
+        elif existing_acc and existing_acc.lab_level > 1:
+            lab_level = existing_acc.lab_level
+        else:
+            lab_level = candidate_lab or 1
+
         walls = [b for b in raw_json.get("buildings", []) if b.get("data") == 1000010]
         wall_counts: Dict[int, int] = {}
         for w in walls:
@@ -78,11 +98,11 @@ class GlobalMemoryGraph:
             tag=tag,
             name=name,
             th_level=th_level,
-            lab_level=parsed.get("lab_level", 1),
+            lab_level=lab_level,
             builder_count=total_builders,
             free_builders=free_builders,
             earliest_free_sec=earliest_free_sec,
-            busy_upgrades=active_builders,
+            busy_upgrades=all_busy,
             wall_counts=wall_counts,
             unmaxed_walls_count=unmaxed_count,
             wall_absorb_capacity_gold=wall_capacity,
@@ -90,7 +110,10 @@ class GlobalMemoryGraph:
             potion_remaining_sec=builder_potion_sec,
             last_updated=time.time(),
             priority=priority,
-            slot_index=slot_index
+            slot_index=slot_index,
+            gold=int(raw_json.get("gold", getattr(existing_acc, "gold", 0) if existing_acc else 0)),
+            elixir=int(raw_json.get("elixir", getattr(existing_acc, "elixir", 0) if existing_acc else 0)),
+            dark_elixir=int(raw_json.get("dark_elixir", getattr(existing_acc, "dark_elixir", 0) if existing_acc else 0))
         )
 
         self.accounts[tag] = snapshot
@@ -113,6 +136,13 @@ class GlobalMemoryGraph:
     def get_all_accounts(self) -> List[AccountSnapshot]:
         return list(self.accounts.values())
 
+    def get_account_by_slot(self, slot: int) -> Optional[AccountSnapshot]:
+        """Retrieve an account snapshot by its 1-indexed Supercell ID slot."""
+        for acc in self.accounts.values():
+            if acc.slot_index == slot:
+                return acc
+        return None
+
     def save(self) -> None:
         try:
             os.makedirs(os.path.dirname(self.accounts_file), exist_ok=True)
@@ -134,7 +164,10 @@ class GlobalMemoryGraph:
                     "potion_remaining_sec": acc.potion_remaining_sec,
                     "last_updated": acc.last_updated,
                     "priority": acc.priority,
-                    "slot_index": acc.slot_index
+                    "slot_index": acc.slot_index,
+                    "gold": getattr(acc, "gold", 0),
+                    "elixir": getattr(acc, "elixir", 0),
+                    "dark_elixir": getattr(acc, "dark_elixir", 0)
                 }
             with open(self.accounts_file, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
@@ -164,7 +197,10 @@ class GlobalMemoryGraph:
                     potion_remaining_sec=d.get("potion_remaining_sec", 0.0),
                     last_updated=d.get("last_updated", time.time()),
                     priority=d.get("priority", 1),
-                    slot_index=d.get("slot_index", idx)
+                    slot_index=d.get("slot_index", idx),
+                    gold=d.get("gold", 0),
+                    elixir=d.get("elixir", 0),
+                    dark_elixir=d.get("dark_elixir", 0)
                 )
         except Exception:
             pass

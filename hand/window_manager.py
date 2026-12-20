@@ -37,7 +37,8 @@ class WindowManager:
                 if win32gui.IsWindowVisible(h):
                     title = win32gui.GetWindowText(h)
                     t_lower = title.lower()
-                    if any(k in t_lower for k in ["bluestacks", "hd-player", "clash of clan"]):
+                    c_name = win32gui.GetClassName(h).lower()
+                    if any(k in t_lower for k in ["bluestacks", "hd-player", "clash of clan"]) or any(cn in c_name for cn in ["qt5qwindowicon", "qt6qwindowicon", "bluestacksapp"]):
                         acc.append(h)
                 return True
 

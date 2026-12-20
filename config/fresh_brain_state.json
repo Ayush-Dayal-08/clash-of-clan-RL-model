@@ -1,0 +1,2595 @@
+{
+  "updated_at_iso": "2026-11-19T16:42:28.310299",
+  "current_state": "STOPPED",
+  "resources_confirmed_full": false,
+  "latest_snapshot": {
+    "captured_at_iso": "2026-11-19T16:36:46.045917",
+    "captured_at_display": "2026-11-19 16:36:46",
+    "tag": "#L80L2C2YQ",
+    "th_level": 17,
+    "lab_level": 15,
+    "pet_house_level": 11,
+    "hero_hall_level": 11,
+    "blacksmith_level": 8,
+    "bh_level": 10,
+    "total_builders": 6,
+    "busy_builders": 5,
+    "free_builders": 1,
+    "upgrading_buildings": [
+      {
+        "dataId": 1000013,
+        "name": "Mortar",
+        "kind": "building",
+        "current_lvl": 16,
+        "target_lvl": 17,
+        "remaining_sec": 140206,
+        "helper_active": false
+      },
+      {
+        "dataId": 1000019,
+        "name": "Hidden Tesla",
+        "kind": "building",
+        "current_lvl": 13,
+        "target_lvl": 14,
+        "remaining_sec": 140219,
+        "helper_active": false
+      }
+    ],
+    "upgrading_heroes": [
+      {
+        "dataId": 28000001,
+        "name": "Archer Queen",
+        "kind": "hero",
+        "current_lvl": 65,
+        "target_lvl": 66,
+        "remaining_sec": 66579
+      },
+      {
+        "dataId": 28000002,
+        "name": "Grand Warden",
+        "kind": "hero",
+        "current_lvl": 52,
+        "target_lvl": 53,
+        "remaining_sec": 66545
+      },
+      {
+        "dataId": 28000004,
+        "name": "Royal Champion",
+        "kind": "hero",
+        "current_lvl": 35,
+        "target_lvl": 36,
+        "remaining_sec": 122547
+      }
+    ],
+    "available_building_upgrades": 92,
+    "defenses": [
+      {
+        "dataId": 1000012,
+        "category": "Defense",
+        "name": "Air Defense",
+        "lvl": 15,
+        "cnt": 4,
+        "max_for_th": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000028,
+        "category": "Defense",
+        "name": "Air Sweeper",
+        "lvl": 7,
+        "cnt": 2,
+        "max_for_th": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000009,
+        "category": "Defense",
+        "name": "Archer Tower",
+        "lvl": 21,
+        "cnt": 1,
+        "max_for_th": 21,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000032,
+        "category": "Defense",
+        "name": "Bomb Tower",
+        "lvl": 8,
+        "cnt": 1,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000032,
+        "category": "Defense",
+        "name": "Bomb Tower",
+        "lvl": 7,
+        "cnt": 1,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000015,
+        "category": "Defense",
+        "name": "Builder's Hut",
+        "lvl": 7,
+        "cnt": 5,
+        "max_for_th": 6,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000008,
+        "category": "Defense",
+        "name": "Cannon",
+        "lvl": 21,
+        "cnt": 1,
+        "max_for_th": 21,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000008,
+        "category": "Defense",
+        "name": "Cannon",
+        "lvl": 20,
+        "cnt": 1,
+        "max_for_th": 21,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000097,
+        "category": "Defense",
+        "name": "Crafted Defense",
+        "lvl": 1,
+        "cnt": 1,
+        "max_for_th": 1,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000093,
+        "category": "Defense",
+        "name": "Crafted Defense",
+        "lvl": 1,
+        "cnt": 1,
+        "max_for_th": 1,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000089,
+        "category": "Defense",
+        "name": "Firespitter",
+        "lvl": 2,
+        "cnt": 2,
+        "max_for_th": 3,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000019,
+        "category": "Defense",
+        "name": "Hidden Tesla",
+        "lvl": 13,
+        "cnt": 1,
+        "max_for_th": 16,
+        "upgrading": true,
+        "remaining_sec": 140219
+      },
+      {
+        "dataId": 1000019,
+        "category": "Defense",
+        "name": "Hidden Tesla",
+        "lvl": 13,
+        "cnt": 4,
+        "max_for_th": 16,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000027,
+        "category": "Defense",
+        "name": "Inferno Tower",
+        "lvl": 11,
+        "cnt": 3,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000077,
+        "category": "Defense",
+        "name": "Monolith",
+        "lvl": 4,
+        "cnt": 1,
+        "max_for_th": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000013,
+        "category": "Defense",
+        "name": "Mortar",
+        "lvl": 16,
+        "cnt": 1,
+        "max_for_th": 17,
+        "upgrading": true,
+        "remaining_sec": 140206
+      },
+      {
+        "dataId": 1000013,
+        "category": "Defense",
+        "name": "Mortar",
+        "lvl": 14,
+        "cnt": 3,
+        "max_for_th": 17,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000084,
+        "category": "Defense",
+        "name": "Multi-Archer Tower",
+        "lvl": 3,
+        "cnt": 3,
+        "max_for_th": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000079,
+        "category": "Defense",
+        "name": "Multi-Gear Tower",
+        "lvl": 2,
+        "cnt": 1,
+        "max_for_th": 3,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000085,
+        "category": "Defense",
+        "name": "Ricochet Cannon",
+        "lvl": 3,
+        "cnt": 2,
+        "max_for_th": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000067,
+        "category": "Defense",
+        "name": "Scattershot",
+        "lvl": 6,
+        "cnt": 2,
+        "max_for_th": 6,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000072,
+        "category": "Defense",
+        "name": "Spell Tower",
+        "lvl": 1,
+        "cnt": 2,
+        "max_for_th": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000011,
+        "category": "Defense",
+        "name": "Wizard Tower",
+        "lvl": 17,
+        "cnt": 5,
+        "max_for_th": 17,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000021,
+        "category": "Defense",
+        "name": "X-Bow",
+        "lvl": 12,
+        "cnt": 4,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "buildings_other": [
+      {
+        "dataId": 1000000,
+        "category": "Army",
+        "name": "Army Camp",
+        "lvl": 13,
+        "cnt": 4,
+        "max_for_th": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000064,
+        "category": "Army",
+        "name": "B.O.B's Hut",
+        "lvl": 1,
+        "cnt": 1,
+        "max_for_th": 1,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000006,
+        "category": "Army",
+        "name": "Barracks",
+        "lvl": 18,
+        "cnt": 1,
+        "max_for_th": 19,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000070,
+        "category": "Army",
+        "name": "Blacksmith",
+        "lvl": 8,
+        "cnt": 1,
+        "max_for_th": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000026,
+        "category": "Army",
+        "name": "Dark Barracks",
+        "lvl": 6,
+        "cnt": 1,
+        "max_for_th": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000029,
+        "category": "Army",
+        "name": "Dark Spell Factory",
+        "lvl": 8,
+        "cnt": 1,
+        "max_for_th": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000071,
+        "category": "Army",
+        "name": "Hero Hall",
+        "lvl": 11,
+        "cnt": 1,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000007,
+        "category": "Army",
+        "name": "Laboratory",
+        "lvl": 15,
+        "cnt": 1,
+        "max_for_th": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000068,
+        "category": "Army",
+        "name": "Pet House",
+        "lvl": 11,
+        "cnt": 1,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000020,
+        "category": "Army",
+        "name": "Spell Factory",
+        "lvl": 9,
+        "cnt": 1,
+        "max_for_th": 9,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000059,
+        "category": "Army",
+        "name": "Workshop",
+        "lvl": 9,
+        "cnt": 1,
+        "max_for_th": 9,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000106,
+        "category": "Building",
+        "name": "Building #1000106",
+        "lvl": 1,
+        "cnt": 1,
+        "max_for_th": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000014,
+        "category": "Resource",
+        "name": "Clan Castle",
+        "lvl": 13,
+        "cnt": 1,
+        "max_for_th": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000023,
+        "category": "Resource",
+        "name": "Dark Elixir Drill",
+        "lvl": 6,
+        "cnt": 1,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000023,
+        "category": "Resource",
+        "name": "Dark Elixir Drill",
+        "lvl": 5,
+        "cnt": 2,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000024,
+        "category": "Resource",
+        "name": "Dark Elixir Storage",
+        "lvl": 10,
+        "cnt": 1,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000002,
+        "category": "Resource",
+        "name": "Elixir Collector",
+        "lvl": 16,
+        "cnt": 7,
+        "max_for_th": 17,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000003,
+        "category": "Resource",
+        "name": "Elixir Storage",
+        "lvl": 17,
+        "cnt": 3,
+        "max_for_th": 18,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000003,
+        "category": "Resource",
+        "name": "Elixir Storage",
+        "lvl": 16,
+        "cnt": 1,
+        "max_for_th": 18,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000004,
+        "category": "Resource",
+        "name": "Gold Mine",
+        "lvl": 17,
+        "cnt": 5,
+        "max_for_th": 17,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000004,
+        "category": "Resource",
+        "name": "Gold Mine",
+        "lvl": 16,
+        "cnt": 2,
+        "max_for_th": 17,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000005,
+        "category": "Resource",
+        "name": "Gold Storage",
+        "lvl": 17,
+        "cnt": 3,
+        "max_for_th": 18,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000005,
+        "category": "Resource",
+        "name": "Gold Storage",
+        "lvl": 16,
+        "cnt": 1,
+        "max_for_th": 18,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000001,
+        "category": "Resource",
+        "name": "Town Hall",
+        "lvl": 17,
+        "cnt": 1,
+        "max_for_th": 17,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "traps": [
+      {
+        "dataId": 12000005,
+        "category": "Trap",
+        "name": "Air Bomb",
+        "lvl": 4,
+        "cnt": 3,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000005,
+        "category": "Trap",
+        "name": "Air Bomb",
+        "lvl": 2,
+        "cnt": 2,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000005,
+        "category": "Trap",
+        "name": "Air Bomb",
+        "lvl": 1,
+        "cnt": 2,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000000,
+        "category": "Trap",
+        "name": "Bomb",
+        "lvl": 4,
+        "cnt": 1,
+        "max_for_th": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000000,
+        "category": "Trap",
+        "name": "Bomb",
+        "lvl": 2,
+        "cnt": 1,
+        "max_for_th": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000000,
+        "category": "Trap",
+        "name": "Bomb",
+        "lvl": 1,
+        "cnt": 6,
+        "max_for_th": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000002,
+        "category": "Trap",
+        "name": "Giant Bomb",
+        "lvl": 9,
+        "cnt": 1,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000002,
+        "category": "Trap",
+        "name": "Giant Bomb",
+        "lvl": 7,
+        "cnt": 2,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000002,
+        "category": "Trap",
+        "name": "Giant Bomb",
+        "lvl": 6,
+        "cnt": 3,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000002,
+        "category": "Trap",
+        "name": "Giant Bomb",
+        "lvl": 2,
+        "cnt": 1,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000002,
+        "category": "Trap",
+        "name": "Giant Bomb",
+        "lvl": 1,
+        "cnt": 1,
+        "max_for_th": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000006,
+        "category": "Trap",
+        "name": "Seeking Air Mine",
+        "lvl": 5,
+        "cnt": 1,
+        "max_for_th": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000006,
+        "category": "Trap",
+        "name": "Seeking Air Mine",
+        "lvl": 4,
+        "cnt": 2,
+        "max_for_th": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000006,
+        "category": "Trap",
+        "name": "Seeking Air Mine",
+        "lvl": 3,
+        "cnt": 4,
+        "max_for_th": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000006,
+        "category": "Trap",
+        "name": "Seeking Air Mine",
+        "lvl": 1,
+        "cnt": 2,
+        "max_for_th": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000008,
+        "category": "Trap",
+        "name": "Skeleton Trap",
+        "lvl": 1,
+        "cnt": 4,
+        "max_for_th": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000001,
+        "category": "Trap",
+        "name": "Spring Trap",
+        "lvl": 3,
+        "cnt": 1,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000001,
+        "category": "Trap",
+        "name": "Spring Trap",
+        "lvl": 2,
+        "cnt": 8,
+        "max_for_th": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000016,
+        "category": "Trap",
+        "name": "Tornado Trap",
+        "lvl": 3,
+        "cnt": 1,
+        "max_for_th": 3,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000020,
+        "category": "Trap",
+        "name": "Trap #12000020",
+        "lvl": 1,
+        "cnt": 1,
+        "max_for_th": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "equipment": [
+      {
+        "dataId": 90000048,
+        "category": "Equipment",
+        "name": "Action Figure",
+        "lvl": 24,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000002,
+        "category": "Equipment",
+        "name": "Archer Puppet",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000000,
+        "category": "Equipment",
+        "name": "Barbarian Puppet",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000035,
+        "category": "Equipment",
+        "name": "Dark Crown",
+        "lvl": 15,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000043,
+        "category": "Equipment",
+        "name": "Dark Orb",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000008,
+        "category": "Equipment",
+        "name": "Earthquake Boots",
+        "lvl": 3,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000040,
+        "category": "Equipment",
+        "name": "Electro Boots",
+        "lvl": 24,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000062,
+        "category": "Equipment",
+        "name": "Equipment #90000062",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000063,
+        "category": "Equipment",
+        "name": "Equipment #90000063",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000004,
+        "category": "Equipment",
+        "name": "Eternal Tome",
+        "lvl": 7,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000052,
+        "category": "Equipment",
+        "name": "Fire Heart",
+        "lvl": 18,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000022,
+        "category": "Equipment",
+        "name": "Fireball",
+        "lvl": 20,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000057,
+        "category": "Equipment",
+        "name": "Flame Blower",
+        "lvl": 12,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000050,
+        "category": "Equipment",
+        "name": "Frost Flake",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000015,
+        "category": "Equipment",
+        "name": "Frozen Arrow",
+        "lvl": 20,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000017,
+        "category": "Equipment",
+        "name": "Giant Arrow",
+        "lvl": 17,
+        "cnt": 1,
+        "max_lvl": 9,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000010,
+        "category": "Equipment",
+        "name": "Giant Gauntlet",
+        "lvl": 17,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000012,
+        "category": "Equipment",
+        "name": "Haste Vial",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000020,
+        "category": "Equipment",
+        "name": "Healer Puppet",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000034,
+        "category": "Equipment",
+        "name": "Healing Tome",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000042,
+        "category": "Equipment",
+        "name": "Henchmen Puppet",
+        "lvl": 5,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000019,
+        "category": "Equipment",
+        "name": "Heroic Torch",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000009,
+        "category": "Equipment",
+        "name": "Hog Rider Puppet",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 14,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000003,
+        "category": "Equipment",
+        "name": "Invisibility Vial",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000041,
+        "category": "Equipment",
+        "name": "Lavaloon Puppet",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000005,
+        "category": "Equipment",
+        "name": "Life Gem",
+        "lvl": 18,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000039,
+        "category": "Equipment",
+        "name": "Magic Mirror",
+        "lvl": 15,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000044,
+        "category": "Equipment",
+        "name": "Metal Pants",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000049,
+        "category": "Equipment",
+        "name": "Meteor Staff",
+        "lvl": 15,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000016,
+        "category": "Equipment",
+        "name": "Monolith Arrow",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000047,
+        "category": "Equipment",
+        "name": "Noble Iron",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000061,
+        "category": "Equipment",
+        "name": "Portal Pendant",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000024,
+        "category": "Equipment",
+        "name": "Rage Gem",
+        "lvl": 12,
+        "cnt": 1,
+        "max_lvl": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000001,
+        "category": "Equipment",
+        "name": "Rage Vial",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000060,
+        "category": "Equipment",
+        "name": "Revenge Deck",
+        "lvl": 23,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000053,
+        "category": "Equipment",
+        "name": "Rocket Backpack",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000013,
+        "category": "Equipment",
+        "name": "Rocket Spear",
+        "lvl": 20,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000007,
+        "category": "Equipment",
+        "name": "Royal Gem",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000006,
+        "category": "Equipment",
+        "name": "Seeking Shield",
+        "lvl": 6,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000032,
+        "category": "Equipment",
+        "name": "Snake Bracelet",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000014,
+        "category": "Equipment",
+        "name": "Spiky Ball",
+        "lvl": 15,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000051,
+        "category": "Equipment",
+        "name": "Stick Horse",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 27,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 90000011,
+        "category": "Equipment",
+        "name": "Vampstache",
+        "lvl": 15,
+        "cnt": 1,
+        "max_lvl": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "misc": [
+      {
+        "dataId": 93000000,
+        "category": "Helper",
+        "name": "Apprentice Builder",
+        "lvl": 5,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0,
+        "status_override": "✅ Ready"
+      },
+      {
+        "dataId": 93000001,
+        "category": "Helper",
+        "name": "Lab Assistant",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0,
+        "status_override": "✅ Ready"
+      },
+      {
+        "dataId": 93000002,
+        "category": "Helper",
+        "name": "Alchemist",
+        "lvl": 3,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0,
+        "status_override": "✅ Ready"
+      },
+      {
+        "dataId": 93000003,
+        "category": "Helper",
+        "name": "Helper #93000003",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 8,
+        "upgrading": false,
+        "remaining_sec": 0,
+        "status_override": "✅ Ready"
+      },
+      {
+        "dataId": 1000041,
+        "category": "BB Building",
+        "name": "BB Bldg #1000041",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": true,
+        "remaining_sec": 63673
+      },
+      {
+        "dataId": 1000057,
+        "category": "BB Building",
+        "name": "BB Bldg #1000057",
+        "lvl": 7,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": true,
+        "remaining_sec": 412481
+      },
+      {
+        "dataId": 1000041,
+        "category": "BB Building",
+        "name": "BB Bldg #1000041",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": true,
+        "remaining_sec": 94685
+      },
+      {
+        "dataId": 1000033,
+        "category": "BB Building",
+        "name": "BB Bldg #1000033",
+        "lvl": 9,
+        "cnt": 104,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000033,
+        "category": "BB Building",
+        "name": "BB Bldg #1000033",
+        "lvl": 10,
+        "cnt": 76,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000034,
+        "category": "BB Building",
+        "name": "BB Bldg #1000034",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000035,
+        "category": "BB Building",
+        "name": "BB Bldg #1000035",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000035,
+        "category": "BB Building",
+        "name": "BB Bldg #1000035",
+        "lvl": 10,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000036,
+        "category": "BB Building",
+        "name": "BB Bldg #1000036",
+        "lvl": 7,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000036,
+        "category": "BB Building",
+        "name": "BB Bldg #1000036",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000037,
+        "category": "BB Building",
+        "name": "BB Bldg #1000037",
+        "lvl": 10,
+        "cnt": 3,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000038,
+        "category": "BB Building",
+        "name": "BB Bldg #1000038",
+        "lvl": 10,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000039,
+        "category": "BB Building",
+        "name": "BB Bldg #1000039",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000040,
+        "category": "BB Building",
+        "name": "BB Bldg #1000040",
+        "lvl": 12,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000041,
+        "category": "BB Building",
+        "name": "BB Bldg #1000041",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000042,
+        "category": "BB Building",
+        "name": "BB Bldg #1000042",
+        "lvl": 1,
+        "cnt": 6,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000043,
+        "category": "BB Building",
+        "name": "BB Bldg #1000043",
+        "lvl": 7,
+        "cnt": 3,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000044,
+        "category": "BB Building",
+        "name": "BB Bldg #1000044",
+        "lvl": 7,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000044,
+        "category": "BB Building",
+        "name": "BB Bldg #1000044",
+        "lvl": 8,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000045,
+        "category": "BB Building",
+        "name": "BB Bldg #1000045",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000046,
+        "category": "BB Building",
+        "name": "BB Bldg #1000046",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000047,
+        "category": "BB Building",
+        "name": "BB Bldg #1000047",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000048,
+        "category": "BB Building",
+        "name": "BB Bldg #1000048",
+        "lvl": 8,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000048,
+        "category": "BB Building",
+        "name": "BB Bldg #1000048",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000049,
+        "category": "BB Building",
+        "name": "BB Bldg #1000049",
+        "lvl": 1,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000050,
+        "category": "BB Building",
+        "name": "BB Bldg #1000050",
+        "lvl": 8,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000050,
+        "category": "BB Building",
+        "name": "BB Bldg #1000050",
+        "lvl": 9,
+        "cnt": 3,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000051,
+        "category": "BB Building",
+        "name": "BB Bldg #1000051",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000052,
+        "category": "BB Building",
+        "name": "BB Bldg #1000052",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000053,
+        "category": "BB Building",
+        "name": "BB Bldg #1000053",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000054,
+        "category": "BB Building",
+        "name": "BB Bldg #1000054",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000055,
+        "category": "BB Building",
+        "name": "BB Bldg #1000055",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000055,
+        "category": "BB Building",
+        "name": "BB Bldg #1000055",
+        "lvl": 6,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000056,
+        "category": "BB Building",
+        "name": "BB Bldg #1000056",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000058,
+        "category": "BB Building",
+        "name": "BB Bldg #1000058",
+        "lvl": 8,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000063,
+        "category": "BB Building",
+        "name": "BB Bldg #1000063",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000065,
+        "category": "BB Building",
+        "name": "BB Bldg #1000065",
+        "lvl": 5,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000078,
+        "category": "BB Building",
+        "name": "BB Bldg #1000078",
+        "lvl": 7,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000080,
+        "category": "BB Building",
+        "name": "BB Bldg #1000080",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000081,
+        "category": "BB Building",
+        "name": "BB Bldg #1000081",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 1000082,
+        "category": "BB Building",
+        "name": "BB Bldg #1000082",
+        "lvl": 6,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000010,
+        "category": "BB Trap",
+        "name": "BB Trap #12000010",
+        "lvl": 1,
+        "cnt": 3,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000010,
+        "category": "BB Trap",
+        "name": "BB Trap #12000010",
+        "lvl": 2,
+        "cnt": 3,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000011,
+        "category": "BB Trap",
+        "name": "BB Trap #12000011",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000011,
+        "category": "BB Trap",
+        "name": "BB Trap #12000011",
+        "lvl": 2,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000011,
+        "category": "BB Trap",
+        "name": "BB Trap #12000011",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000011,
+        "category": "BB Trap",
+        "name": "BB Trap #12000011",
+        "lvl": 5,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000013,
+        "category": "BB Trap",
+        "name": "BB Trap #12000013",
+        "lvl": 1,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000013,
+        "category": "BB Trap",
+        "name": "BB Trap #12000013",
+        "lvl": 3,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000013,
+        "category": "BB Trap",
+        "name": "BB Trap #12000013",
+        "lvl": 5,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000013,
+        "category": "BB Trap",
+        "name": "BB Trap #12000013",
+        "lvl": 6,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000014,
+        "category": "BB Trap",
+        "name": "BB Trap #12000014",
+        "lvl": 1,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000014,
+        "category": "BB Trap",
+        "name": "BB Trap #12000014",
+        "lvl": 4,
+        "cnt": 1,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 12000014,
+        "category": "BB Trap",
+        "name": "BB Trap #12000014",
+        "lvl": 6,
+        "cnt": 2,
+        "max_lvl": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 28000003,
+        "category": "BB Hero",
+        "name": "Battle Machine",
+        "lvl": 24,
+        "cnt": 1,
+        "max_lvl": 35,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 28000005,
+        "category": "BB Hero",
+        "name": "Battle Copter",
+        "lvl": 33,
+        "cnt": 1,
+        "max_lvl": 35,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000031,
+        "category": "BB Troop",
+        "name": "Raged Barbarian",
+        "lvl": 10,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000032,
+        "category": "BB Troop",
+        "name": "Sneaky Archer",
+        "lvl": 6,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000033,
+        "category": "BB Troop",
+        "name": "Beta Minion",
+        "lvl": 19,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000034,
+        "category": "BB Troop",
+        "name": "Boxer Giant",
+        "lvl": 9,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000035,
+        "category": "BB Troop",
+        "name": "Bomber",
+        "lvl": 5,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000036,
+        "category": "BB Troop",
+        "name": "Power P.E.K.K.A",
+        "lvl": 15,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000037,
+        "category": "BB Troop",
+        "name": "Cannon Cart",
+        "lvl": 7,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000038,
+        "category": "BB Troop",
+        "name": "Drop Ship",
+        "lvl": 11,
+        "cnt": 1,
+        "max_lvl": 17,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000041,
+        "category": "BB Troop",
+        "name": "Baby Dragon",
+        "lvl": 20,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000042,
+        "category": "BB Troop",
+        "name": "Night Witch",
+        "lvl": 18,
+        "cnt": 1,
+        "max_lvl": 16,
+        "upgrading": true,
+        "remaining_sec": 222234
+      },
+      {
+        "dataId": 4000070,
+        "category": "BB Troop",
+        "name": "Hog Glider",
+        "lvl": 15,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000106,
+        "category": "BB Troop",
+        "name": "Electrofire Wizard",
+        "lvl": 17,
+        "cnt": 1,
+        "max_lvl": 20,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "lab_research": {
+      "dataId": 4000000,
+      "name": "Barbarian",
+      "current_lvl": 6,
+      "target_lvl": 7,
+      "remaining_sec": 11881
+    },
+    "lab_idle": false,
+    "available_lab_upgrades": 39,
+    "troops": [
+      {
+        "dataId": 4000001,
+        "name": "Archer",
+        "lvl": 8,
+        "max_for_lab": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000023,
+        "name": "Baby Dragon",
+        "lvl": 2,
+        "max_for_lab": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000005,
+        "name": "Balloon",
+        "lvl": 9,
+        "max_for_lab": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000000,
+        "name": "Barbarian",
+        "lvl": 6,
+        "max_for_lab": 12,
+        "upgrading": true,
+        "remaining_sec": 11881
+      },
+      {
+        "dataId": 4000008,
+        "name": "Dragon",
+        "lvl": 12,
+        "max_for_lab": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000065,
+        "name": "Dragon Rider",
+        "lvl": 2,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000059,
+        "name": "Electro Dragon",
+        "lvl": 8,
+        "max_for_lab": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000095,
+        "name": "Electro Titan",
+        "lvl": 1,
+        "max_for_lab": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000003,
+        "name": "Giant",
+        "lvl": 8,
+        "max_for_lab": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000002,
+        "name": "Goblin",
+        "lvl": 9,
+        "max_for_lab": 9,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000013,
+        "name": "Golem",
+        "lvl": 6,
+        "max_for_lab": 14,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000007,
+        "name": "Healer",
+        "lvl": 10,
+        "max_for_lab": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000011,
+        "name": "Hog Rider",
+        "lvl": 7,
+        "max_for_lab": 14,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000017,
+        "name": "Lava Hound",
+        "lvl": 5,
+        "max_for_lab": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000024,
+        "name": "Miner",
+        "lvl": 4,
+        "max_for_lab": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000010,
+        "name": "Minion",
+        "lvl": 4,
+        "max_for_lab": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000009,
+        "name": "P.E.K.K.A",
+        "lvl": 7,
+        "max_for_lab": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000110,
+        "name": "Root Rider",
+        "lvl": 3,
+        "max_for_lab": 3,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000195,
+        "name": "Ruin Witch",
+        "lvl": 1,
+        "max_for_lab": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000132,
+        "name": "Thrower",
+        "lvl": 3,
+        "max_for_lab": 3,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000012,
+        "name": "Valkyrie",
+        "lvl": 5,
+        "max_for_lab": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000004,
+        "name": "Wall Breaker",
+        "lvl": 7,
+        "max_for_lab": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000015,
+        "name": "Witch",
+        "lvl": 1,
+        "max_for_lab": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000006,
+        "name": "Wizard",
+        "lvl": 7,
+        "max_for_lab": 13,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000053,
+        "name": "Yeti",
+        "lvl": 3,
+        "max_for_lab": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "spells": [
+      {
+        "dataId": 26000123,
+        "name": "Angry Spell",
+        "lvl": 1,
+        "max_for_lab": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000028,
+        "name": "Bat Spell",
+        "lvl": 5,
+        "max_for_lab": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000016,
+        "name": "Clone Spell",
+        "lvl": 3,
+        "max_for_lab": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000010,
+        "name": "Earthquake Spell",
+        "lvl": 5,
+        "max_for_lab": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000005,
+        "name": "Freeze Spell",
+        "lvl": 6,
+        "max_for_lab": 7,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000011,
+        "name": "Haste Spell",
+        "lvl": 1,
+        "max_for_lab": 6,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000001,
+        "name": "Healing Spell",
+        "lvl": 7,
+        "max_for_lab": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000109,
+        "name": "Ice Block Spell",
+        "lvl": 1,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000035,
+        "name": "Invisibility Spell",
+        "lvl": 4,
+        "max_for_lab": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000003,
+        "name": "Jump Spell",
+        "lvl": 3,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000000,
+        "name": "Lightning Spell",
+        "lvl": 11,
+        "max_for_lab": 12,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000070,
+        "name": "Overgrowth Spell",
+        "lvl": 3,
+        "max_for_lab": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000009,
+        "name": "Poison Spell",
+        "lvl": 3,
+        "max_for_lab": 11,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000002,
+        "name": "Rage Spell",
+        "lvl": 5,
+        "max_for_lab": 6,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000053,
+        "name": "Recall Spell",
+        "lvl": 1,
+        "max_for_lab": 6,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000098,
+        "name": "Revive Spell",
+        "lvl": 1,
+        "max_for_lab": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000017,
+        "name": "Skeleton Spell",
+        "lvl": 2,
+        "max_for_lab": 8,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 26000120,
+        "name": "Totem Spell",
+        "lvl": 3,
+        "max_for_lab": 3,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "sieges": [
+      {
+        "dataId": 4000052,
+        "name": "Battle Blimp",
+        "lvl": 1,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000092,
+        "name": "Battle Drill",
+        "lvl": 1,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000091,
+        "name": "Flame Flinger",
+        "lvl": 2,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000087,
+        "name": "Log Launcher",
+        "lvl": 5,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000075,
+        "name": "Siege Barracks",
+        "lvl": 2,
+        "max_for_lab": 6,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000188,
+        "name": "Sky Wagon",
+        "lvl": 2,
+        "max_for_lab": 0,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000062,
+        "name": "Stone Slammer",
+        "lvl": 3,
+        "max_for_lab": 6,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000135,
+        "name": "Troop Launcher",
+        "lvl": 1,
+        "max_for_lab": 4,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 4000051,
+        "name": "Wall Wrecker",
+        "lvl": 4,
+        "max_for_lab": 5,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "pet_upgrade": {
+      "dataId": 73000016,
+      "name": "Sneezy",
+      "current_lvl": 1,
+      "target_lvl": 2,
+      "remaining_sec": 74291
+    },
+    "pet_idle": false,
+    "available_pet_upgrades": 8,
+    "pets": [
+      {
+        "dataId": 73000011,
+        "name": "Angry Jelly",
+        "lvl": 5,
+        "max_for_pet_house": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000008,
+        "name": "Diggy",
+        "lvl": 1,
+        "max_for_pet_house": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000002,
+        "name": "Electro Owl",
+        "lvl": 2,
+        "max_for_pet_house": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000009,
+        "name": "Frosty",
+        "lvl": 4,
+        "max_for_pet_house": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000000,
+        "name": "L.A.S.S.I",
+        "lvl": 2,
+        "max_for_pet_house": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000001,
+        "name": "Mighty Yak",
+        "lvl": 2,
+        "max_for_pet_house": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000004,
+        "name": "Phoenix",
+        "lvl": 10,
+        "max_for_pet_house": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000007,
+        "name": "Poison Lizard",
+        "lvl": 1,
+        "max_for_pet_house": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000016,
+        "name": "Sneezy",
+        "lvl": 1,
+        "max_for_pet_house": 10,
+        "upgrading": true,
+        "remaining_sec": 74291
+      },
+      {
+        "dataId": 73000010,
+        "name": "Spirit Fox",
+        "lvl": 10,
+        "max_for_pet_house": 10,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 73000003,
+        "name": "Unicorn",
+        "lvl": 10,
+        "max_for_pet_house": 15,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "heroes": [
+      {
+        "dataId": 28000000,
+        "name": "Barbarian King",
+        "lvl": 42,
+        "max_for_th": 100,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 28000001,
+        "name": "Archer Queen",
+        "lvl": 65,
+        "max_for_th": 100,
+        "upgrading": true,
+        "remaining_sec": 66579
+      },
+      {
+        "dataId": 28000002,
+        "name": "Grand Warden",
+        "lvl": 52,
+        "max_for_th": 75,
+        "upgrading": true,
+        "remaining_sec": 66545
+      },
+      {
+        "dataId": 28000004,
+        "name": "Royal Champion",
+        "lvl": 35,
+        "max_for_th": 50,
+        "upgrading": true,
+        "remaining_sec": 122547
+      },
+      {
+        "dataId": 28000006,
+        "name": "Minion Prince",
+        "lvl": 30,
+        "max_for_th": 95,
+        "upgrading": false,
+        "remaining_sec": 0
+      },
+      {
+        "dataId": 28000007,
+        "name": "Dragon Duke",
+        "lvl": 18,
+        "max_for_th": 25,
+        "upgrading": false,
+        "remaining_sec": 0
+      }
+    ],
+    "walls": {
+      "total": 325,
+      "unmaxed": 325,
+      "max_for_th": 18,
+      "by_level": {
+        "15": 9,
+        "16": 294,
+        "17": 22
+      }
+    },
+    "helpers": {
+      "apprentice_builder": {
+        "level": 5,
+        "cooldown_sec": 0,
+        "ready": true
+      },
+      "lab_assistant": {
+        "level": 1,
+        "cooldown_sec": 0,
+        "ready": true
+      }
+    },
+    "simulated": false
+  },
+  "os_clock": {
+    "timers": {
+      "builder_0_mortar": {
+        "id": "builder_0_mortar",
+        "category": "builder",
+        "name": "Mortar",
+        "current_lvl": 16,
+        "target_lvl": 17,
+        "complete_at_iso": "2026-11-21T07:33:54.648115",
+        "complete_at_ts": 1795226634.648115,
+        "registered_at_iso": "2026-11-19T16:37:08.648115",
+        "pinged": false
+      },
+      "builder_1_hidden_tesla": {
+        "id": "builder_1_hidden_tesla",
+        "category": "builder",
+        "name": "Hidden Tesla",
+        "current_lvl": 13,
+        "target_lvl": 14,
+        "complete_at_iso": "2026-11-21T07:34:07.648115",
+        "complete_at_ts": 1795226647.648115,
+        "registered_at_iso": "2026-11-19T16:37:08.648115",
+        "pinged": false
+      },
+      "hero_0_archer_queen": {
+        "id": "hero_0_archer_queen",
+        "category": "builder",
+        "name": "Archer Queen",
+        "current_lvl": 65,
+        "target_lvl": 66,
+        "complete_at_iso": "2026-11-20T11:06:47.648115",
+        "complete_at_ts": 1795153007.648115,
+        "registered_at_iso": "2026-11-19T16:37:08.648115",
+        "pinged": false
+      },
+      "hero_1_grand_warden": {
+        "id": "hero_1_grand_warden",
+        "category": "builder",
+        "name": "Grand Warden",
+        "current_lvl": 52,
+        "target_lvl": 53,
+        "complete_at_iso": "2026-11-20T11:06:13.648115",
+        "complete_at_ts": 1795152973.648115,
+        "registered_at_iso": "2026-11-19T16:37:08.648115",
+        "pinged": false
+      },
+      "hero_2_royal_champion": {
+        "id": "hero_2_royal_champion",
+        "category": "builder",
+        "name": "Royal Champion",
+        "current_lvl": 35,
+        "target_lvl": 36,
+        "complete_at_iso": "2026-11-21T02:39:35.648115",
+        "complete_at_ts": 1795208975.648115,
+        "registered_at_iso": "2026-11-19T16:37:08.648115",
+        "pinged": false
+      },
+      "lab_barbarian": {
+        "id": "lab_barbarian",
+        "category": "lab",
+        "name": "Barbarian",
+        "current_lvl": 6,
+        "target_lvl": 7,
+        "complete_at_iso": "2026-11-19T19:55:09.648115",
+        "complete_at_ts": 1795098309.648115,
+        "registered_at_iso": "2026-11-19T16:37:08.648115",
+        "pinged": false
+      },
+      "pet_sneezy": {
+        "id": "pet_sneezy",
+        "category": "pet",
+        "name": "Sneezy",
+        "current_lvl": 1,
+        "target_lvl": 2,
+        "complete_at_iso": "2026-11-20T13:15:19.648115",
+        "complete_at_ts": 1795160719.648115,
+        "registered_at_iso": "2026-11-19T16:37:08.648115",
+        "pinged": false
+      }
+    },
+    "last_scan_iso": "2026-11-19T16:37:08.648115"
+  }
+}

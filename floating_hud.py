@@ -52,6 +52,8 @@ class FloatingLootHUD:
         self.FG_ELIXIR = "#e040fb"
         self.FG_SPEED = "#00e5ff"
         self.FG_GREEN = "#3fb950"
+        self.FG_DARK = "#4dd0e1"
+        self.village_mode = getattr(tracker, "village_mode", "home")
 
         self._create_window()
 
@@ -61,7 +63,7 @@ class FloatingLootHUD:
             return
 
         self.window = tk.Toplevel(self.root)
-        self.window.title("📊 BlueStacks Loot Tracker")
+        self.window.title("📊 COC Loot Tracker Overlay")
         self.window.overrideredirect(True)  # Frameless for custom gaming titlebar
         self.window.wm_attributes("-topmost", True)
         self.window.wm_attributes("-alpha", 0.94)  # 94% sleek opacity
@@ -81,6 +83,18 @@ class FloatingLootHUD:
         self.tracker.add_listener(self.update_data)
         # Initial refresh
         self.update_data(self.tracker.get_metrics())
+        # Start continuous 1-second live timer tick
+        self.window.after(1000, self._periodic_tick)
+
+    def _periodic_tick(self):
+        """1-second timer tick so elapsed time and rates update continuously."""
+        try:
+            if self.window is not None and self.window.winfo_exists():
+                if self.tracker and getattr(self.tracker, "is_active", False) and not getattr(self.tracker, "is_paused", False):
+                    self.update_data(self.tracker.get_metrics())
+                self.window.after(1000, self._periodic_tick)
+        except Exception:
+            pass
 
     def _bind_drag(self, widget):
         widget.bind("<Button-1>", self._on_drag_start)
@@ -214,6 +228,39 @@ class FloatingLootHUD:
         )
         self.lbl_elixir_rate.pack(side="left", padx=(2, 0))
 
+        # Dark Elixir Card (Home Village)
+        self.dark_card = tk.Frame(cards_frame, bg=self.BG_CARD, bd=1, relief="flat", padx=6, pady=5)
+
+        d_top = tk.Frame(self.dark_card, bg=self.BG_CARD)
+        d_top.pack(fill="x")
+        tk.Label(
+            d_top, text="💧 Dark", font=("Segoe UI", 8, "bold"),
+            fg=self.FG_DARK, bg=self.BG_CARD
+        ).pack(side="left")
+
+        self.lbl_dark_curr = tk.Label(
+            self.dark_card, text="0", font=("Consolas", 11, "bold"),
+            fg="#ffffff", bg=self.BG_CARD
+        )
+        self.lbl_dark_curr.pack(anchor="w", pady=(1, 0))
+
+        d_sub = tk.Frame(self.dark_card, bg=self.BG_CARD)
+        d_sub.pack(fill="x")
+        self.lbl_dark_gain = tk.Label(
+            d_sub, text="+0", font=("Segoe UI", 8, "bold"),
+            fg=self.FG_DARK, bg=self.BG_CARD
+        )
+        self.lbl_dark_gain.pack(side="left")
+
+        self.lbl_dark_rate = tk.Label(
+            d_sub, text="• 0/h", font=("Segoe UI", 7),
+            fg=self.FG_MUTED, bg=self.BG_CARD
+        )
+        self.lbl_dark_rate.pack(side="left", padx=(2, 0))
+
+        if self.village_mode == "home":
+            self.dark_card.pack(side="left", fill="both", expand=True, padx=(3, 0))
+
         # ── Speed Banner (Properly Padded) ──
         speed_banner = tk.Frame(self.full_view, bg="#18202d", padx=6, pady=4)
         speed_banner.pack(fill="x")
@@ -224,6 +271,20 @@ class FloatingLootHUD:
         )
         self.lbl_total_speed.pack(anchor="center")
 
+    def set_village_mode(self, mode: str):
+        """Switches HUD between Home Village (3 cards) and Builder Base (2 cards)."""
+        self.village_mode = mode
+        if self.window is None or not self.window.winfo_exists():
+            return
+        x = self.window.winfo_x()
+        y = self.window.winfo_y()
+        if mode == "home":
+            self.dark_card.pack(side="left", fill="both", expand=True, padx=(3, 0))
+            self.window.geometry(f"365x175+{x}+{y}")
+        else:
+            self.dark_card.pack_forget()
+            self.window.geometry(f"305x175+{x}+{y}")
+
     def update_data(self, metrics: dict):
         """Update HUD UI with latest data from tracker."""
         if self.window is None or not self.window.winfo_exists():
@@ -231,6 +292,10 @@ class FloatingLootHUD:
 
         def _ui_update():
             try:
+                vm = metrics.get("village_mode")
+                if vm and vm != self.village_mode:
+                    self.set_village_mode(vm)
+
                 elapsed_str = metrics.get("elapsed_str", "00h 00m 00s")
                 self.lbl_timer.config(text=f"⏱ {elapsed_str}")
 
@@ -252,6 +317,15 @@ class FloatingLootHUD:
                 self.lbl_elixir_gain.config(text=f"+{e_gain:,}")
                 e_rate = metrics.get("elixir_rate_hr", 0.0)
                 self.lbl_elixir_rate.config(text=f"• {format_loot_compact(int(e_rate))}/h")
+
+                # Dark Elixir (Home Village)
+                if self.village_mode == "home":
+                    d_curr = metrics.get("current_dark")
+                    self.lbl_dark_curr.config(text=f"{d_curr:,}" if d_curr is not None else "--")
+                    d_gain = metrics.get("dark_gained", 0)
+                    self.lbl_dark_gain.config(text=f"+{d_gain:,}")
+                    d_rate = metrics.get("dark_rate_hr", 0.0)
+                    self.lbl_dark_rate.config(text=f"• {format_loot_compact(int(d_rate))}/h")
 
                 # Total speed
                 tot_rate = metrics.get("total_rate_hr", 0.0)

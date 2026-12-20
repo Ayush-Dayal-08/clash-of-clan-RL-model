@@ -31,6 +31,10 @@ class Command:
     cmd_id: str = field(default_factory=lambda: f"cmd_{int(time.time()*1000)}")
     created_at: float = field(default_factory=time.time)
 
+    @property
+    def command_type(self) -> CommandType:
+        return self.cmd_type
+
 @dataclass
 class Event:
     event_type: EventType
@@ -58,3 +62,6 @@ class AccountSnapshot:
     last_updated: float = field(default_factory=time.time)
     priority: int = 1  # 0 = Main VIP (Preemptive), 1 = Standard Feeder
     slot_index: int = 1  # 1 to 5 corresponding to Supercell ID switcher slots
+    gold: int = 0
+    elixir: int = 0
+    dark_elixir: int = 0

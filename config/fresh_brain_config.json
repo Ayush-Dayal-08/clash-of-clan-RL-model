@@ -1,0 +1,14 @@
+{
+  "keep_free_builder": true,
+  "enable_building_upgrades": true,
+  "enable_troop_upgrades": true,
+  "enable_pet_upgrades": true,
+  "always_refill_after_upgrade": true,
+  "always_refill_before_idle": true,
+  "dumping_farming_toggle": false,
+  "dumping_schedules": [],
+  "ping_interval_minutes": 30,
+  "completion_buffer_sec": 15,
+  "upgrade_retry_cooldown_min": 15,
+  "live_mode": true
+}

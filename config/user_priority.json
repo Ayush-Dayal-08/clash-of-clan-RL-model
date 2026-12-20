@@ -1,0 +1,65 @@
+{
+  "accounts": {
+    "1": {
+      "name": "Main TH17",
+      "tag": "#L80L2C2YQ",
+      "th": 17,
+      "buildings": [
+        {
+          "name": "Archer Queen",
+          "target_level": 70,
+          "status": "in_progress",
+          "current_level": 65
+        }
+      ],
+      "troops": [
+        {
+          "name": "Minion",
+          "target_level": 8,
+          "status": "pending",
+          "current_level": 4
+        }
+      ],
+      "pets": [
+        {
+          "name": "Angry Jelly",
+          "target_level": 10,
+          "status": "pending",
+          "current_level": 5
+        }
+      ]
+    },
+    "2": {
+      "name": "Acc 2",
+      "tag": "#GGULV9YY0",
+      "th": 8,
+      "buildings": [],
+      "troops": [],
+      "pets": []
+    },
+    "3": {
+      "name": "Acc 3",
+      "tag": "#R0J82RJVJ",
+      "th": 5,
+      "buildings": [],
+      "troops": [],
+      "pets": []
+    },
+    "4": {
+      "name": "Acc 4",
+      "tag": "#GJCRU9GUQ",
+      "th": 7,
+      "buildings": [],
+      "troops": [],
+      "pets": []
+    },
+    "5": {
+      "name": "Acc 5",
+      "tag": "#R8RYYYL88",
+      "th": 5,
+      "buildings": [],
+      "troops": [],
+      "pets": []
+    }
+  }
+}

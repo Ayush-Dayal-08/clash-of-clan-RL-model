@@ -122,6 +122,7 @@ def move_human(target_x, target_y, speed=1.0):
         target_x, target_y: Target screen coordinates.
         speed: Speed multiplier (0.5 = half speed/slower, 2.0 = double speed/faster).
     """
+    speed = max(0.1, float(speed))
     start_x, start_y = get_cursor_pos()
     dist = math.hypot(target_x - start_x, target_y - start_y)
 
@@ -160,6 +161,7 @@ def move_with_overshoot(target_x, target_y, overshoot_chance=0.3, speed=1.0):
         overshoot_chance: Probability of overshoot (0.0-1.0).
         speed: Movement speed multiplier.
     """
+    speed = max(0.1, float(speed))
     start_x, start_y = get_cursor_pos()
     dist = math.hypot(target_x - start_x, target_y - start_y)
 
@@ -272,7 +274,7 @@ def gaussian_jitter(x, y, radius):
     return jx, jy
 
 
-def drag_with_curve(start_x, start_y, end_x, end_y, speed=1.0):
+def drag_with_curve(start_x, start_y, end_x, end_y, speed=1.0, duration_sec=None):
     """
     Simulate a realistic human touch-and-drag gesture.
     1. Moves cursor to start position.
@@ -282,6 +284,9 @@ def drag_with_curve(start_x, start_y, end_x, end_y, speed=1.0):
     5. Pauses briefly at end position.
     6. Releases mouse up. Guaranteed via try...finally block.
     """
+    if duration_sec is not None and duration_sec > 0:
+        speed = max(0.1, 0.35 / float(duration_sec))
+
     move_with_overshoot(start_x, start_y, overshoot_chance=0.15, speed=speed)
     time.sleep(random.uniform(0.06, 0.12))
 

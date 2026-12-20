@@ -95,19 +95,14 @@ def check_bluestacks_focus():
     if not hwnd:
         return False
 
-    # 1. Ignore if our own Auto-Clicker is the active window
+    # 1. Ignore if our own Auto-Clicker or helper tools are the active window
     if pid == os.getpid():
         return False
     title_lower = title.lower()
-    if "auto-clicker" in title_lower:
+    if any(k in title_lower for k in ["auto-clicker", "loot tracker", "wall dumper", "test suite"]):
         return False
 
-    # 2. Check title keywords
-    bluestacks_keywords = ["bluestacks", "hd-player", "bluestacks app player", "bluestacks x"]
-    if any(kw in title_lower for kw in bluestacks_keywords):
-        return True
-
-    # 3. Check process image name (in case game title e.g. 'Clash of Clans' replaces BlueStacks title)
+    # 2. Check process image name (in case game title e.g. 'clash of clan gameing face' replaces BlueStacks title)
     try:
         PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
         kernel32 = ctypes.windll.kernel32
@@ -116,14 +111,19 @@ def check_bluestacks_focus():
             exe_buf = ctypes.create_unicode_buffer(1024)
             size = ctypes.c_ulong(1024)
             if kernel32.QueryFullProcessImageNameW(h_proc, 0, exe_buf, ctypes.byref(size)):
-                exe_name = exe_buf.value.lower()
+                exe_name = os.path.basename(exe_buf.value).lower()
                 kernel32.CloseHandle(h_proc)
-                if any(k in exe_name for k in ["hd-player", "bluestacks"]):
+                if any(k in exe_name for k in ["hd-player", "bluestacks", "bsplayer"]):
                     return True
             else:
                 kernel32.CloseHandle(h_proc)
     except Exception:
         pass
+
+    # 3. Check title keywords (excluding non-emulator processes)
+    bluestacks_keywords = ["bluestacks", "hd-player", "bluestacks app player"]
+    if any(kw in title_lower for kw in bluestacks_keywords):
+        return True
 
     return False
 
@@ -140,14 +140,22 @@ class RECT(ctypes.Structure):
 def find_bluestacks_window():
     """
     Find the BlueStacks main top-level window handle.
-    Returns: Window handle (HWND) or None if not found.
+    Bulletproof detection:
+    - Never picks Python helper windows (HUD, Loot Tracker, Auto-Clicker)
+    - Never picks Windows Explorer or browser windows named 'bluestacks'
+    - Specifically matches hd-player.exe / bluestacks.exe processes
+    - Handles custom instance names (e.g. 'clash of clan gameing face')
+    - Requires genuine game window dimensions (w >= 640 and h >= 400)
+    - Selects the largest viewport window if multiple handles exist
+    - Enumerates interactive desktop directly via EnumDesktopWindows (works with Tkinter)
     """
-    result = []
+    candidates = []
     current_pid = os.getpid()
+    kernel32 = ctypes.windll.kernel32
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
     def enum_callback(hwnd, lparam):
-        if not user32.IsWindowVisible(hwnd):
+        if not user32.IsWindowVisible(hwnd) or user32.GetParent(hwnd) != 0:
             return True
 
         pid = ctypes.c_ulong(0)
@@ -155,56 +163,117 @@ def find_bluestacks_window():
         if pid.value == current_pid:
             return True
 
-        length = user32.GetWindowTextLengthW(hwnd)
-        if length > 0:
-            buf = ctypes.create_unicode_buffer(length + 1)
-            user32.GetWindowTextW(hwnd, buf, length + 1)
-            title = buf.value.lower()
-            if "auto-clicker" in title:
-                return True
-            if any(kw in title for kw in ["bluestacks", "hd-player", "bluestacks app player"]):
-                result.append(hwnd)
-                return False
-
-        # Process name check (in case game title e.g. 'Clash of Clans' replaces title)
+        # Resolve process image name
+        exe_name = ""
         try:
-            h_proc = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid.value)
+            h_proc = kernel32.OpenProcess(0x1000, False, pid.value)
             if h_proc:
                 exe_buf = ctypes.create_unicode_buffer(1024)
                 size = ctypes.c_ulong(1024)
-                if ctypes.windll.kernel32.QueryFullProcessImageNameW(h_proc, 0, exe_buf, ctypes.byref(size)):
-                    exe_name = exe_buf.value.lower()
-                    ctypes.windll.kernel32.CloseHandle(h_proc)
-                    if any(k in exe_name for k in ["hd-player", "bluestacks"]):
-                        rect = RECT()
-                        user32.GetWindowRect(hwnd, ctypes.byref(rect))
-                        # Only accept if it has a real window size
-                        if (rect.right - rect.left) > 200 and (rect.bottom - rect.top) > 200:
-                            result.append(hwnd)
-                            return False
-                else:
-                    ctypes.windll.kernel32.CloseHandle(h_proc)
+                if kernel32.QueryFullProcessImageNameW(h_proc, 0, exe_buf, ctypes.byref(size)):
+                    exe_name = os.path.basename(exe_buf.value).lower()
+                kernel32.CloseHandle(h_proc)
         except Exception:
             pass
 
+        # Exclude known non-emulator processes immediately
+        if any(bad in exe_name for bad in [
+            "python", "explorer", "chrome", "msedge", "firefox", "brave", "opera",
+            "discord", "notepad", "code", "antigravity", "cmd", "conhost", "powershell", "windowsterminal"
+        ]):
+            return True
+
+        length = user32.GetWindowTextLengthW(hwnd)
+        title = ""
+        if length > 0:
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value
+
+        title_lower = title.lower()
+        # Exclude our own project tool windows
+        if any(tool in title_lower for tool in ["auto-clicker", "loot tracker", "wall dumper", "test suite", "overlay"]):
+            return True
+
+        rect = RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        w = rect.right - rect.left
+        h = rect.bottom - rect.top
+
+        # Real game window must have substantial resolution
+        if w < 640 or h < 400:
+            return True
+
+        is_bs = any(k in exe_name for k in ["hd-player", "bluestacks", "bsplayer"])
+        if not is_bs and any(k in title_lower for k in ["bluestacks", "hd-player", "clash of clan"]):
+            is_bs = True
+
+        if not is_bs:
+            class_buf = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, class_buf, 256)
+            c_name = class_buf.value.lower()
+            if any(cn in c_name for cn in ["qt5qwindowicon", "qt6qwindowicon", "bluestacksapp"]):
+                is_bs = True
+
+        if is_bs:
+            candidates.append((w * h, hwnd, (rect.left, rect.top, w, h)))
+
         return True
 
-    user32.EnumWindows(enum_callback, 0)
-    return result[0] if result else None
+    h_desk = None
+    try:
+        h_desk = user32.OpenInputDesktop(0, False, 0x01FF)
+    except Exception:
+        pass
+
+    if h_desk:
+        user32.EnumDesktopWindows(h_desk, enum_callback, 0)
+        try:
+            user32.CloseDesktop(h_desk)
+        except Exception:
+            pass
+    else:
+        user32.EnumWindows(enum_callback, 0)
+
+    global _last_bluestacks_hwnd, _last_bluestacks_rect
+    if candidates:
+        # Pick the window with the largest screen area (main emulator viewport)
+        candidates.sort(key=lambda c: c[0], reverse=True)
+        _last_bluestacks_hwnd = candidates[0][1]
+        _last_bluestacks_rect = candidates[0][2]
+        return _last_bluestacks_hwnd
+    _last_bluestacks_hwnd = None
+    _last_bluestacks_rect = None
+    return None
+
+
+_last_bluestacks_hwnd = None
+_last_bluestacks_rect = None
 
 
 def get_window_rect(hwnd):
     """
     Get (x, y, width, height) of a window.
+    Always queries live Win32 GetWindowRect so position shifts and resizes are detected immediately.
     Returns None if hwnd is invalid.
     """
-    if not hwnd or not user32.IsWindow(hwnd):
+    global _last_bluestacks_rect, _last_bluestacks_hwnd
+    if not hwnd:
         return None
     rect = RECT()
-    user32.GetWindowRect(hwnd, ctypes.byref(rect))
-    w = rect.right - rect.left
-    h = rect.bottom - rect.top
-    return rect.left, rect.top, w, h
+    if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        w = rect.right - rect.left
+        h = rect.bottom - rect.top
+        if w >= 200 and h >= 200:
+            if hwnd == _last_bluestacks_hwnd:
+                _last_bluestacks_rect = (rect.left, rect.top, w, h)
+            return rect.left, rect.top, w, h
+
+    # If direct query failed (e.g. desktop isolation), fallback to cached rect from discovery
+    if _last_bluestacks_rect and (_last_bluestacks_hwnd == hwnd or not hwnd):
+        return _last_bluestacks_rect
+
+    return None
 
 
 def move_window_to(hwnd, x, y, w, h):
@@ -212,7 +281,7 @@ def move_window_to(hwnd, x, y, w, h):
     Move and resize a window to the specified screen coordinates and size.
     Returns True if successful, False otherwise.
     """
-    if not hwnd or not user32.IsWindow(hwnd):
+    if not hwnd:
         return False
     return bool(user32.MoveWindow(hwnd, int(x), int(y), int(w), int(h), True))
 
@@ -220,17 +289,36 @@ def move_window_to(hwnd, x, y, w, h):
 def get_bluestacks_rect():
     """
     Get current (x, y, w, h) of the BlueStacks window if running.
+    Always returns the live screen coordinates of the window.
     Returns None if BlueStacks is not found.
     """
     hwnd = find_bluestacks_window()
     if hwnd:
-        return get_window_rect(hwnd)
+        rect = get_window_rect(hwnd)
+        if rect:
+            return rect
+    global _last_bluestacks_rect
+    if _last_bluestacks_rect:
+        return _last_bluestacks_rect
     return None
 
 
 def is_bluestacks_running():
     """Check if BlueStacks window exists (even if not focused)."""
     return find_bluestacks_window() is not None
+
+
+def focus_bluestacks_window():
+    """Brings BlueStacks window to foreground if running."""
+    hwnd = find_bluestacks_window()
+    if hwnd:
+        try:
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+            return True
+        except Exception:
+            pass
+    return False
 
 
 # ── Screen Bounds Check ───────────────────────────────────────────────
@@ -415,38 +503,76 @@ def check_pixel_in_radius(x, y, reference_rgb, tolerance=30, radius=5, mode="rgb
             return False, best_diff, best_coord, best_info
 
         # Step 2: Search surrounding neighborhood in concentric square rings
-        for r in range(1, radius + 1):
-            # Top and bottom edges of ring r
-            for dx in range(-r, r + 1):
-                for dy in (-r, r):
-                    px, py = x + dx, y + dy
-                    c = gdi32.GetPixel(hdc, px, py)
-                    if c == -1:
-                        continue
-                    cur_rgb = (c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
-                    m, diff, info = match_single_color(cur_rgb, reference_rgb, tolerance, mode)
-                    if diff < best_diff:
-                        best_diff = diff
-                        best_coord = (px, py)
-                        best_info = info
-                    if m:
-                        return True, diff, (px, py), f"radius_{r}px_{info}"
+        # Fast path: capture the (2*radius + 1) x (2*radius + 1) patch in a single BitBlt call
+        try:
+            from resource_tracker import capture_screen_rect
+            patch = capture_screen_rect(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1)
+        except Exception:
+            patch = None
 
-            # Left and right edges of ring r
-            for dy in range(-r + 1, r):
-                for dx in (-r, r):
-                    px, py = x + dx, y + dy
-                    c = gdi32.GetPixel(hdc, px, py)
-                    if c == -1:
-                        continue
-                    cur_rgb = (c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
-                    m, diff, info = match_single_color(cur_rgb, reference_rgb, tolerance, mode)
-                    if diff < best_diff:
-                        best_diff = diff
-                        best_coord = (px, py)
-                        best_info = info
-                    if m:
-                        return True, diff, (px, py), f"radius_{r}px_{info}"
+        if patch is not None and patch.shape[0] == (2 * radius + 1) and patch.shape[1] == (2 * radius + 1):
+            for r in range(1, radius + 1):
+                # Top and bottom edges of ring r
+                for dx in range(-r, r + 1):
+                    for dy in (-r, r):
+                        px, py = x + dx, y + dy
+                        b, g, r_val = patch[dy + radius, dx + radius]
+                        cur_rgb = (int(r_val), int(g), int(b))
+                        m, diff, info = match_single_color(cur_rgb, reference_rgb, tolerance, mode)
+                        if diff < best_diff:
+                            best_diff = diff
+                            best_coord = (px, py)
+                            best_info = info
+                        if m:
+                            return True, diff, (px, py), f"radius_{r}px_{info}"
+
+                # Left and right edges of ring r
+                for dy in range(-r + 1, r):
+                    for dx in (-r, r):
+                        px, py = x + dx, y + dy
+                        b, g, r_val = patch[dy + radius, dx + radius]
+                        cur_rgb = (int(r_val), int(g), int(b))
+                        m, diff, info = match_single_color(cur_rgb, reference_rgb, tolerance, mode)
+                        if diff < best_diff:
+                            best_diff = diff
+                            best_coord = (px, py)
+                            best_info = info
+                        if m:
+                            return True, diff, (px, py), f"radius_{r}px_{info}"
+        else:
+            # Fallback to direct GetPixel if memory capture is unavailable
+            for r in range(1, radius + 1):
+                # Top and bottom edges of ring r
+                for dx in range(-r, r + 1):
+                    for dy in (-r, r):
+                        px, py = x + dx, y + dy
+                        c = gdi32.GetPixel(hdc, px, py)
+                        if c == -1:
+                            continue
+                        cur_rgb = (c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
+                        m, diff, info = match_single_color(cur_rgb, reference_rgb, tolerance, mode)
+                        if diff < best_diff:
+                            best_diff = diff
+                            best_coord = (px, py)
+                            best_info = info
+                        if m:
+                            return True, diff, (px, py), f"radius_{r}px_{info}"
+
+                # Left and right edges of ring r
+                for dy in range(-r + 1, r):
+                    for dx in (-r, r):
+                        px, py = x + dx, y + dy
+                        c = gdi32.GetPixel(hdc, px, py)
+                        if c == -1:
+                            continue
+                        cur_rgb = (c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
+                        m, diff, info = match_single_color(cur_rgb, reference_rgb, tolerance, mode)
+                        if diff < best_diff:
+                            best_diff = diff
+                            best_coord = (px, py)
+                            best_info = info
+                        if m:
+                            return True, diff, (px, py), f"radius_{r}px_{info}"
 
         return False, best_diff, best_coord, best_info
     finally:
@@ -523,9 +649,11 @@ def run_pre_click_checks(x, y, checks_config):
 
     # Check screen bounds
     if checks_config.get("check_bounds", True):
-        if not check_screen_bounds(x, y):
-            return CheckResult(False, "Screen Bounds",
-                               f"Target ({x},{y}) is outside screen boundaries")
+        # Skip bounds check for non-click operations or dummy zero coordinates without pixel requirements
+        if not checks_config.get("is_non_click", False) and not (x <= 0 and y <= 0 and not checks_config.get("check_pixel", False)):
+            if not check_screen_bounds(x, y):
+                return CheckResult(False, "Screen Bounds",
+                                   f"Target ({x},{y}) is outside screen boundaries")
 
     # Check pixel color with bulletproof radius & hue matching (Pixel 1 + optional Pixel 2)
     if checks_config.get("check_pixel", False):

@@ -8,7 +8,7 @@ import os
 import time
 import logging
 from typing import Dict, Any, Optional
-from spine.contracts import Command, Event, EventType
+from spine.contracts import Command, CommandType, Event, EventType
 from hand.window_manager import WindowManager
 from hand.mouse_driver import MouseDriver
 
@@ -73,8 +73,14 @@ class AccountSwitcher:
         logger.info(f"Account Transition Request: Slot {target_slot} (Tag: {target_tag}, live_mode={self.live_mode})...")
 
         if self.live_mode:
-            # Check for a user-calibrated account switching sequence
+            # Check for user-calibrated account switching ability in sequences/abilities/
+            if target_slot == "1":
+                ability_name = os.path.join("abilities", "if coc is open(avillage is loaded) then account switching to main account.json")
+            else:
+                ability_name = os.path.join("abilities", f"if coc is open(avillage is loaded) then account switching to {target_slot} account.json")
+
             seq_candidates = [
+                ability_name,
                 f"switch_slot_{target_slot}.json",
                 f"scid_slot_{target_slot}.json",
                 f"switch_to_{target_slot}.json"
@@ -91,7 +97,7 @@ class AccountSwitcher:
                 from hand.sequence_runner import SequenceRunner
                 sr = SequenceRunner(live_mode=True)
                 run_cmd = Command(
-                    command_type=command.command_type,
+                    cmd_type=CommandType.EXECUTE_SEQUENCE,
                     payload={"sequence_name": seq_found}
                 )
                 evt = sr.execute_sequence(run_cmd)
