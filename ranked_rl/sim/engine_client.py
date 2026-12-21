@@ -148,10 +148,10 @@ class MockBattle:
         stats = self.stats
         buildings = []
         for obj in layout.get("objects", []):
-            code = obj["code"]
-            entry = CATALOG_BY_CODE[code]
-            if code == "W":
-                continue  # mock simplification: walls do not count toward destruction
+            code = obj.get("code", "")
+            entry = CATALOG_BY_CODE.get(code)
+            if entry is None or code == "W":
+                continue  # ignore non-catalog objects and walls in mock destruction
             side = entry.side
             hp = side * side * stats["building_hp_per_tile"]
             buildings.append({
