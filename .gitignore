@@ -28,6 +28,7 @@ loot_analytics.json
 external/
 ranked_rl/.venv/
 ranked_rl/data/external_weights/
+ranked_rl/data/game_database/
 ranked_rl/brain/checkpoints/
 *.apk
 *.so

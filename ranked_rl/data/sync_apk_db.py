@@ -239,16 +239,16 @@ def sha256_file(path: Path) -> str:
 
 
 def extract_logic_tables(apk: Path) -> dict[str, bytes]:
-    """Pull ``assets/csv/*.csv`` container bytes out of the APK zip."""
+    """Pull ``assets/logic/*.csv`` container bytes out of the APK zip."""
     tables: dict[str, bytes] = {}
     with zipfile.ZipFile(apk) as bundle:
         names = [n for n in bundle.namelist()
-                 if n.startswith("assets/csv/") and n.endswith(".csv")]
+                 if n.startswith("assets/logic/") and n.endswith(".csv")]
         for name in names:
             tables[Path(name).name] = bundle.read(name)
     if not tables:
         raise BlockedDataError(
-            f"no assets/csv/*.csv logic tables found in {apk}; the universal APK "
+            f"no assets/logic/*.csv logic tables found in {apk}; the universal APK "
             "19.32.4 is expected to carry them (custom split APKs may not)")
     return tables
 
@@ -328,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.blocked or args.apk is None:
+        paths.load_env()
         apk = paths.apk_path() if args.apk is None else args.apk
         if apk is None:
             print(blocked_instructions())

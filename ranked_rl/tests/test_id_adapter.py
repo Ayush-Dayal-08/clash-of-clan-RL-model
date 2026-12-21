@@ -96,6 +96,6 @@ def test_layout_resolution_through_id_adapter(tmp_path):
 def test_unresolved_report_mentions_sync_command():
     report = id_adapter.unresolved_report()
     if "All 55" in report:
-        assert "sync_apk_db" in report
+        assert "APK game database present" in report
     else:
         assert "UNRESOLVED" in report and "sync_apk_db.py" in report

@@ -400,7 +400,10 @@ class NativeReplayPoolBackend:
             raise NativeRuntimeBlocked(f"cannot import clash_sim: {error}") from error
         finally:
             sys.path.remove(str(sim_dir))
-        self._pool = clash_sim.ReplayPool(self.workers, worker_command=self.worker_command)
+        try:
+            self._pool = clash_sim.ReplayPool(self.workers, worker_command=self.worker_command)
+        except (FileNotFoundError, OSError, RuntimeError) as error:
+            raise NativeRuntimeBlocked(f"native ReplayPool unavailable: {error}") from error
         return self._pool
 
     def simulate(self, document: dict, scenario: RobustScenario,

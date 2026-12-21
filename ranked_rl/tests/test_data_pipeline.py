@@ -88,12 +88,14 @@ def test_typed_csv_schema_and_entity_projection():
 
 
 def test_sync_without_apk_is_blocked(tmp_path, monkeypatch):
-    monkeypatch.delenv("CLASH_APK_PATH", raising=False)
+    import os
+    import subprocess
+    monkeypatch.setenv("CLASH_APK_PATH", "")
     proc_result = sync_apk_db.main(["--blocked"])
     assert proc_result == 3
-    import subprocess
     out = subprocess.run([sys.executable, str(paths.PACKAGE_ROOT / "data" / "sync_apk_db.py")],
-                         capture_output=True, text=True, timeout=60, cwd=str(REPO_ROOT))
+                         capture_output=True, text=True, timeout=60, cwd=str(REPO_ROOT),
+                         env={**os.environ, "CLASH_APK_PATH": ""})
     assert out.returncode == 3 and "BLOCKED" in out.stdout
 
 
@@ -105,8 +107,8 @@ def test_sync_end_to_end_on_synthetic_apk(tmp_path, monkeypatch):
                      "Town Hall,1000001,0\nCannon,1000008,0\n")
     apk = tmp_path / "Clash-test.apk"
     with zipfile.ZipFile(apk, "w") as bundle:
-        for name, text in (("assets/csv/battle_modifiers.csv", csv_text),
-                           ("assets/csv/buildings.csv", buildings_csv)):
+        for name, text in (("assets/logic/battle_modifiers.csv", csv_text),
+                           ("assets/logic/buildings.csv", buildings_csv)):
             bundle.writestr(name, _make_container(text.encode("utf-8")))
     out_dir = tmp_path / "game_database"
     manifest = sync_apk_db.sync(apk, out_dir, tables_filter=("buildings.csv", "battle_modifiers.csv"))
@@ -124,14 +126,14 @@ def test_sync_end_to_end_on_synthetic_apk(tmp_path, monkeypatch):
 # CopyArmy link decoding (Phase 1 gate)
 # -------------------------------------------------------------------------------------
 def test_copyarmy_valid_link_decodes():
-    # 8x unit index 110 (Root Rider = 4000110), 4x index 34 (Minion = 4000034),
+    # 8x unit index 110 (Root Rider = 4000110), 4x index 10 (Minion = 4000010),
     # trailing 's' section (spells) counts as extras.
-    link = "https://link.clashofclans.com/?action=CopyArmy&army=u8x110-4x34s2x11-1x5"
+    link = "https://link.clashofclans.com/?action=CopyArmy&army=u8x110-4x10s2x11-1x5"
     result = army_sync.import_army_link(link)
     composition = result["composition"]
     units = {row["source_id"]: row["count"] for row in composition["units"]}
     assert units[4_000_110] == 8
-    assert units[4_000_034] == 4
+    assert units[4_000_010] == 4
     assert composition["format_version"] == 1
     assert result["hasExtras"] is True
     # names stay unresolved (BLOCKED) while no APK database exists
@@ -156,7 +158,7 @@ def test_copyarmy_rejects_invalid_links():
 def test_copyarmy_troop_count_limit():
     with pytest.raises(army_sync.ArmyLinkError):
         army_sync.import_army_link(
-            "https://link.clashofclans.com/?action=CopyArmy&army=u300x110-250x34")
+            "https://link.clashofclans.com/?action=CopyArmy&army=u300x110-250x10")
 
 
 # -------------------------------------------------------------------------------------
