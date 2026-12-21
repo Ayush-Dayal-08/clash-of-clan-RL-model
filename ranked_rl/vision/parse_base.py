@@ -61,6 +61,10 @@ class Detection:
         return CATALOG_BY_CODE[self.code].side
 
 
+DEFAULT_TILE_1600X900 = 27.2  # measured mean across 6 real 1600x900 BlueStacks scouts (26.46-27.90)
+TH_WALL_CAPS = {17: 325}      # verified TH17 wall cap (do not guess other TH caps unverified)
+
+
 @dataclass
 class BackendReport:
     backend: str
@@ -68,6 +72,9 @@ class BackendReport:
     scaled: bool = False
     mirror_tta: bool = False
     notes: List[str] = field(default_factory=list)
+    grid_objects: Optional[List[dict]] = None
+    quad: Optional[List[List[float]]] = None
+    tile: Optional[float] = None
 
 
 class DetectorBackend:
@@ -113,7 +120,7 @@ class SyntheticBackend(DetectorBackend):
 
 
 class DiVitoBackend(DetectorBackend):
-    """The real detector: external/Clash-Of-Clans-Ai ml/detect.py + torch weights.
+    """The real detector: external/Clash-Of-Clans-Ai Pipeline (ResNet18 + WallReader).
 
     Lazy in every sense: the clone, torch, and the .pt files are only touched at
     ``detect()`` time; any missing piece raises a clear BLOCKED message instead of
@@ -123,13 +130,50 @@ class DiVitoBackend(DetectorBackend):
     name = "divito"
 
     def __init__(self, external_dir: Path | None = None, weights_dir: Path | None = None,
-                 threshold: float = SURE_OBJECT):
+                 threshold: float = SURE_OBJECT, cached_tile: float | None = None,
+                 detect_traps: bool = False, tta: bool = True,
+                 wall_cap: int | None = None, device: str | None = None):
         self.external_dir = Path(external_dir) if external_dir else paths.DIVITO_DIR
         self.weights_dir = Path(weights_dir) if weights_dir else paths.EXTERNAL_WEIGHTS
         self.threshold = threshold
+        self.cached_tile = cached_tile
+        self.detect_traps = detect_traps
+        self.tta = tta
+        self.wall_cap = wall_cap
+        self.device = device
+        self._pipeline = None
+        self._tile_cache: dict[tuple[int, int], float] = {}
 
     def _blocked(self, reason: str) -> tuple[List[Detection], BackendReport]:
         return [], BackendReport(self.name, blocked_reason=reason)
+
+    def _load_pipeline(self):
+        if self._pipeline is not None:
+            return self._pipeline
+        ml_dir = self.external_dir / "ml"
+        weights = {"rilevatore": self.weights_dir / "rilevatore.pt",
+                   "muri": self.weights_dir / "muri.pt"}
+        sys.path.insert(0, str(ml_dir))
+        try:
+            # Optional hero/guardian skin classifier isn't bundled in the clone
+            if "varianti" not in sys.modules:
+                try:
+                    import varianti  # noqa: PLC0415, F401
+                except ImportError:
+                    import types  # noqa: PLC0415
+                    stub = types.ModuleType("varianti")
+                    stub.identify = lambda _img, res, _dev: res
+                    sys.modules["varianti"] = stub
+            import detect as divito_detect  # noqa: PLC0415
+            self._pipeline = divito_detect.Pipeline(
+                device=self.device,
+                checkpoints=[(weights["rilevatore"], 1.0)],
+                walls=weights["muri"],
+            )
+        finally:
+            if str(ml_dir) in sys.path:
+                sys.path.remove(str(ml_dir))
+        return self._pipeline
 
     def detect(self, image: np.ndarray) -> tuple[List[Detection], BackendReport]:
         ml_dir = self.external_dir / "ml"
@@ -146,33 +190,61 @@ class DiVitoBackend(DetectorBackend):
                 "detector weights missing: copy ml/weights/rilevatore.pt and "
                 f"ml/weights/muri.pt into {self.weights_dir} (gitignored). Missing: {missing}")
         try:
-            import torch  # noqa: PLC0415 - lazy on purpose
+            import torch  # noqa: PLC0415, F401 - lazy on purpose
         except ImportError:
             return self._blocked("torch not installed: pip install torch "
                                  "--index-url https://download.pytorch.org/whl/cpu")
-        sys.path.insert(0, str(ml_dir))
-        try:
-            import detect as divito_detect  # noqa: PLC0415
-        finally:
-            sys.path.remove(str(ml_dir))
-        # Auto-scale to MAX_PIXELS exactly like DiVitoTommaso detect.py.
+
+        pipe = self._load_pipeline()
+        from PIL import Image  # noqa: PLC0415
         height, width = image.shape[:2]
-        report = BackendReport(self.name)
-        if width * height > MAX_PIXELS:
-            scale = (MAX_PIXELS / (width * height)) ** 0.5
-            image = np.asarray(torch.nn.functional.interpolate(
-                torch.from_numpy(image).permute(2, 0, 1)[None].float(), scale_factor=scale,
-                mode="bilinear")[0].permute(1, 2, 0).numpy(), dtype=np.uint8)
-            report.scaled = True
-        report.mirror_tta = True
-        from PIL import Image
         pil = Image.fromarray(image[..., ::-1])  # BGR -> RGB
+
+        # Skip the 11-pass brute-force find_tile() when a tile width is known for this size
+        key = (width, height)
+        tile_hint = self.cached_tile or self._tile_cache.get(key)
+        if tile_hint is None and key == (1600, 900):
+            tile_hint = DEFAULT_TILE_1600X900
+
+        orig_find_tile = pipe.find_tile
+        orig_search = pipe.search
+        if tile_hint is not None:
+            pipe.find_tile = lambda _im: float(tile_hint)
+        if not self.tta:
+            pipe.search = lambda im, threshold=0.32, tta=True, traps=True: orig_search(
+                im, threshold=threshold, tta=False, traps=traps)
+        try:
+            res = pipe.detect(pil, traps=self.detect_traps)
+        finally:
+            pipe.find_tile = orig_find_tile
+            pipe.search = orig_search
+
+        fitted_tile = res.get("tile")
+        if fitted_tile:
+            self._tile_cache[key] = float(fitted_tile)
+
+        quad = res.get("quad")
+        raw_objs = list(res.get("objects", []))
+        if self.wall_cap is not None:
+            walls = sorted((o for o in raw_objs if o["type"] == "W"), key=lambda o: -o["score"])
+            others = [o for o in raw_objs if o["type"] != "W"]
+            raw_objs = others + walls[:self.wall_cap]
+
+        grid_objects = [
+            {"code": str(o["type"]), "x": int(o["x"]), "y": int(o["y"]),
+             "score": round(float(o["score"]), 4), "uncertain": bool(o.get("doubt", False))}
+            for o in raw_objs
+        ]
         found: List[Detection] = []
-        for flip in (False, True):
-            for recognizer, threshold in ((divito_detect, self.threshold),):
-                tile = self._tile_width(pil)
-                for code, x, y, score in recognizer.run(pil, tile, threshold, flip=flip):
-                    found.append(Detection(str(code), float(x), float(y), float(score)))
+        if quad:
+            q0, q1, q2, q3 = quad
+            for o in grid_objects:
+                u, v = (o["x"] + 0.5) / VISION_GRID, (o["y"] + 0.5) / VISION_GRID
+                px = (1 - u) * (1 - v) * q0[0] + u * (1 - v) * q1[0] + u * v * q2[0] + (1 - u) * v * q3[0]
+                py = (1 - u) * (1 - v) * q0[1] + u * (1 - v) * q1[1] + u * v * q2[1] + (1 - u) * v * q3[1]
+                found.append(Detection(o["code"], float(px), float(py), float(o["score"])))
+        report = BackendReport(self.name, mirror_tta=self.tta,
+                               grid_objects=grid_objects, quad=quad, tile=fitted_tile)
         return found, report
 
     @staticmethod
@@ -278,7 +350,7 @@ def snap_to_grid(detections: Sequence[Detection], calibration: dict,
 
 
 def parse_base(image: np.ndarray, calibration: dict, backend: DetectorBackend,
-               tile_width: float | None = None) -> dict:
+               tile_width: float | None = None, max_walls: int | None = None) -> dict:
     """Full screenshot -> layout JSON with game constraints and uncertainty flags."""
     started = time.perf_counter()
     detections, report = backend.detect(image)
@@ -288,15 +360,27 @@ def parse_base(image: np.ndarray, calibration: dict, backend: DetectorBackend,
         diagonal = (image.shape[0] ** 2 + image.shape[1] ** 2) ** 0.5
         tile_width = diagonal / (2 * VISION_GRID) * 1.414
 
-    detections = suppress_duplicates(detections, tile_width)
-    detections = enforce_caps(detections)
+    if report.grid_objects is not None:
+        # DiVito's Pipeline already ran suppress/caps/WallReader/fit_grid.
+        objects = list(report.grid_objects)
+        if max_walls is not None:
+            walls_sorted = sorted((o for o in objects if o["code"] == "W"),
+                                  key=lambda o: -o["score"])
+            objects = [o for o in objects if o["code"] != "W"] + walls_sorted[:max_walls]
+        weak_added = []
+        weak_scores = []
+    else:
+        detections = suppress_duplicates(detections, tile_width)
+        detections = enforce_caps(detections)
 
-    walls = [d for d in detections if d.code == "W"]
-    others = [d for d in detections if d.code != "W"]
-    kept_walls, weak_added = wall_continuity(walls, tile_width)
-    weak_scores = [w.score for w in weak_added]
+        walls = [d for d in detections if d.code == "W"]
+        others = [d for d in detections if d.code != "W"]
+        kept_walls, weak_added = wall_continuity(walls, tile_width)
+        if max_walls is not None:
+            kept_walls = sorted(kept_walls, key=lambda w: -w.score)[:max_walls]
+        weak_scores = [w.score for w in weak_added]
 
-    objects = snap_to_grid(others + kept_walls, calibration, tile_width)
+        objects = snap_to_grid(others + kept_walls, calibration, tile_width)
     uncertain = [obj for obj in objects if obj["uncertain"]]
     return {
         "schema": "ranked_rl/layout/1",
@@ -309,7 +393,8 @@ def parse_base(image: np.ndarray, calibration: dict, backend: DetectorBackend,
         "min_weak_wall_score": min(weak_scores) if weak_scores else None,
         "ask_wall_hint": ASK_WALL,   # free cells with >= this hint stay "dubious" upstream
         "backend": {"name": report.backend, "scaled": report.scaled,
-                    "mirror_tta": report.mirror_tta},
+                    "mirror_tta": report.mirror_tta, "tile": report.tile,
+                    "quad": report.quad},
         "latency_seconds": round(time.perf_counter() - started, 4),
     }
 

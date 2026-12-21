@@ -246,3 +246,22 @@ def test_divito_backend_reports_blocked_without_assets():
     assert detections == []
     assert report.blocked_reason and "BLOCKED" not in ""  # message present
     assert "missing" in report.blocked_reason
+
+
+def test_parse_base_clamps_grid_objects_to_max_walls():
+    class StubGridBackend(parse_base.DetectorBackend):
+        name = "stub_grid"
+
+        def detect(self, image):
+            objs = [{"code": "TH", "x": 20, "y": 20, "score": 0.99, "uncertain": False}]
+            objs += [{"code": "W", "x": i % 44, "y": i // 44,
+                      "score": 0.5 + (i % 40) * 0.01, "uncertain": False}
+                     for i in range(340)]
+            return [], parse_base.BackendReport(self.name, grid_objects=objs, tile=27.2)
+
+    cal = calibrate_diamond.compute_homography(PERFECT_CORNERS)
+    parsed = parse_base.parse_base(np.zeros((900, 1600, 3), np.uint8), cal,
+                                   StubGridBackend(), max_walls=parse_base.TH_WALL_CAPS[17])
+    assert len(parsed["walls"]) == 325
+    assert any(o["code"] == "TH" for o in parsed["objects"])
+    assert parsed["backend"]["tile"] == 27.2
