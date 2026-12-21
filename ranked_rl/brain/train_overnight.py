@@ -6,10 +6,10 @@ across all 8 exact D4 dihedral orientations (= 120 legal layouts), scales real
 APK 19.32.4 defense/trap levels by Town Hall cap, uses the player's locked army
 from configs/locked_army.json (4 legal heroes), and advances across 4 stages:
 
-  Stage 1 ( 0-20% time): easy           TH7-13,  scale=0.5, mod=none
-  Stage 2 (20-50% time): medium         TH14-17, scale=0.8, mod=none
-  Stage 3 (50-85% time): hard           TH17-19, scale=1.0, mod=none
-  Stage 4 (85-100% time): ranked_extreme TH17-19, scale=1.0, cycling APK modifiers
+  Stage 1 ( 0-15% time): warmup         TH14-16, scale=0.75, mod=none
+  Stage 2 (15-45% time): challenge      TH16-18, scale=0.95, mod=none
+  Stage 3 (45-80% time): hard_max       TH17-19, scale=1.00, mod=none
+  Stage 4 (80-100% time): ranked_extreme TH17-19, scale=1.00, cycling APK modifiers
 
 Everything resumes atomically from ranked_rl/brain/checkpoints/overnight_*.json
 and logs every generation to ranked_rl/logs/overnight_metrics.jsonl.
@@ -51,9 +51,9 @@ class Stage:
 
 
 STAGES: Tuple[Stage, ...] = (
-    Stage(1, "easy", 0.20, 7, 13, 0.50, 2, (None,)),
-    Stage(2, "medium", 0.50, 14, 17, 0.80, 2, (None,)),
-    Stage(3, "hard", 0.85, 17, 19, 1.00, 3, (None,)),
+    Stage(1, "warmup", 0.15, 14, 16, 0.75, 2, (None,)),
+    Stage(2, "challenge", 0.45, 16, 18, 0.95, 2, (None,)),
+    Stage(3, "hard_max", 0.80, 17, 19, 1.00, 3, (None,)),
     Stage(4, "ranked_extreme", 1.00, 17, 19, 1.00, 3,
           ("legend_three", "legend_two", "legend_one", "hard_mode")),
 )

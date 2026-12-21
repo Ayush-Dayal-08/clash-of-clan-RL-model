@@ -589,13 +589,12 @@ def _convert_document(document: dict, scenario: RobustScenario,
         tick = constants.tick_at_second(order.get("t_seconds", 0.0))
         # libg consumes at most one command per tick (native_trial.py:225-232)
         previous_tick = tick = max(previous_tick + 1, tick)
-        ox, oy = float(order.get("x", 0)), float(order.get("y", 0))
-        if not use_native_coords:
-            ox += constants.GRID_OFFSET
-            oy += constants.GRID_OFFSET
-        ux, uy = constants.tile_to_native(ox, oy)
-        ux = max(0, min(max_coord, ux))
-        uy = max(0, min(max_coord, uy))
+        # Plan orders are always in 44x44 vision-grid coords (-1.5..45.5); shift into
+        # the 50x50 native grass ring (1.5..48.5) without tile_to_native's +256 bias.
+        ox = float(order.get("x", 0)) + constants.GRID_OFFSET
+        oy = float(order.get("y", 0)) + constants.GRID_OFFSET
+        ux = max(0, min(max_coord, int(round(ox * constants.TILE_UNITS))))
+        uy = max(0, min(max_coord, int(round(oy * constants.TILE_UNITS))))
         kind = order.get("kind", "troop")
         code = {"troop": constants.PLACE_ATTACKER, "hero": constants.PLACE_HERO,
                 "spell": constants.CAST_SPELL, "siege": constants.PLACE_ATTACKER,

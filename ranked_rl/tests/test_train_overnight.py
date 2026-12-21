@@ -12,9 +12,9 @@ from ranked_rl.brain import train_overnight  # noqa: E402
 
 
 def test_stage_progression_covers_four_tiers():
-    assert train_overnight.stage_for_progress(0.0, 10.0).name == "easy"
-    assert train_overnight.stage_for_progress(2.5, 10.0).name == "medium"
-    assert train_overnight.stage_for_progress(6.0, 10.0).name == "hard"
+    assert train_overnight.stage_for_progress(0.0, 10.0).name == "warmup"
+    assert train_overnight.stage_for_progress(2.5, 10.0).name == "challenge"
+    assert train_overnight.stage_for_progress(6.0, 10.0).name == "hard_max"
     assert train_overnight.stage_for_progress(9.2, 10.0).name == "ranked_extreme"
     assert train_overnight.stage_for_progress(12.0, 10.0).name == "ranked_extreme"
 
