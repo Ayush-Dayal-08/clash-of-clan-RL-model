@@ -104,7 +104,7 @@ def village_context(layout: dict, town_hall_level: int = 17) -> dict:
     defenses, walls = [], []
     th = None
     for obj in objects:
-        code = obj["code"]
+        code = obj.get("code")
         if code == "TH":
             th = obj
         if code in DEFENSE_CODES:
@@ -224,8 +224,11 @@ def evolve(layout: dict, army: dict, *, generations: int = 10, population: int =
            keep: int = 3, runs_per_genome: int = 4, seed: int = 1,
            checkpoint_path: Path | None = None, backend=None,
            modifier_profile: dict | None = None,
-           time_budget_seconds: float | None = None) -> dict:
+           time_budget_seconds: float | None = None,
+           workers: int = 1) -> dict:
     """mu+lambda neuroevolution with atomic resumable checkpoints."""
+    from concurrent.futures import ThreadPoolExecutor
+
     rng = np.random.default_rng(seed)
     context = village_context(layout)
     state = load_checkpoint(checkpoint_path) if checkpoint_path else None
@@ -238,13 +241,21 @@ def evolve(layout: dict, army: dict, *, generations: int = 10, population: int =
     generation_index = state["generation"]
     best = state.get("best")
     for generation in range(generations):
-        scored = []
-        for genome in state["population"]:
-            trial_seed = int(rng.integers(0, 2**31))
+        trial_seeds = [int(rng.integers(0, 2**31)) for _ in state["population"]]
+
+        def _score_one(pair: tuple[np.ndarray, int]) -> tuple[float, float, np.ndarray]:
+            genome, trial_seed = pair
             fitness, mean = _fitness(genome, layout, army, context,
                                      runs=runs_per_genome, seed=trial_seed,
                                      backend=backend, modifier_profile=modifier_profile)
-            scored.append((fitness, mean, genome))
+            return fitness, mean, genome
+
+        pairs = list(zip(state["population"], trial_seeds))
+        if workers > 1 and backend is not None:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                scored = list(pool.map(_score_one, pairs))
+        else:
+            scored = [_score_one(pair) for pair in pairs]
         scored.sort(key=lambda item: -item[0])
         fitness, mean, genome = scored[0]
         if best is None or fitness > best["fitness"]:
@@ -266,13 +277,40 @@ def evolve(layout: dict, army: dict, *, generations: int = 10, population: int =
             "generations_run": state["generation"] - generation_index}
 
 
+def _load_layout_arg(village_path: Path | None) -> dict:
+    """Accept a ranked_rl vision layout JSON or a NathanNT examples/villages JSON."""
+    if village_path is None:
+        from ranked_rl.sim.gym_env import _default_layout
+        return _default_layout()
+    raw = json.loads(village_path.read_text(encoding="utf-8"))
+    if "village" in raw and "layout" in raw["village"]:
+        from ranked_rl.vision import id_adapter
+        inner = raw["village"]
+        table = id_adapter.resolve_all()
+        gid_map = {rec["global_id"]: code for code, rec in table.items()
+                   if rec["global_id"] is not None}
+        objs = []
+        for obj in inner["layout"].get("objects", []):
+            gid = obj.get("data", {}).get("global_id") if isinstance(obj.get("data"), dict) else None
+            enriched = dict(obj)
+            enriched.setdefault("code", gid_map.get(gid, ""))
+            objs.append(enriched)
+        return {"objects": objs, "town_hall_level": inner.get("town_hall_level", 17)}
+    return raw
+
+
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - CLI
     import argparse
 
-    from ranked_rl.sim.gym_env import _default_army, _default_layout
+    from ranked_rl.sim import engine_client
+    from ranked_rl.sim.gym_env import _default_army
 
     parser = argparse.ArgumentParser(description="neuroevolution attack policy")
     parser.add_argument("command", choices=("train", "plan", "checkpoint"))
+    parser.add_argument("--backend", choices=("mock", "native"), default="mock")
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--village", type=Path, default=None,
+                        help="optional layout or NathanNT village JSON")
     parser.add_argument("--generations", type=int, default=20)
     parser.add_argument("--population", type=int, default=8)
     parser.add_argument("--runs", type=int, default=4)
@@ -281,12 +319,27 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - CLI
                         default=paths.CHECKPOINTS / "neuro_checkpoint.json")
     args = parser.parse_args(argv)
 
+    layout = _load_layout_arg(args.village)
+    army = _default_army()
     if args.command == "train":
-        outcome = evolve(_default_layout(), _default_army(),
-                         generations=args.generations, population=args.population,
-                         runs_per_genome=args.runs, seed=args.seed,
-                         checkpoint_path=args.checkpoint)
-        print(json.dumps({"best_fitness": outcome["best"]["fitness"] if outcome["best"] else None,
+        backend = None
+        if args.backend == "native":
+            worker_cmd = (engine_client.windows_docker_worker_command()
+                          if sys.platform == "win32" else None)
+            backend = engine_client.NativeReplayPoolBackend(
+                workers=args.workers, worker_command=worker_cmd)
+        try:
+            outcome = evolve(layout, army,
+                             generations=args.generations, population=args.population,
+                             runs_per_genome=args.runs, seed=args.seed,
+                             checkpoint_path=args.checkpoint, backend=backend,
+                             workers=args.workers if backend is not None else 1)
+        finally:
+            if backend is not None:
+                backend.close()
+        print(json.dumps({"backend": args.backend,
+                          "workers": args.workers if backend is not None else 1,
+                          "best_fitness": outcome["best"]["fitness"] if outcome["best"] else None,
                           "generations": outcome["generations_run"],
                           "weights": WEIGHT_COUNT}, indent=2))
     elif args.command == "checkpoint":
@@ -300,9 +353,10 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - CLI
         if state is None or state.get("best") is None:
             print("no trained checkpoint yet — run `train` first")
             return 3
-        context = village_context(_default_layout())
+        from ranked_rl.brain import planner_search
+        context = village_context(layout)
         plan = policy_plan(state["best"]["weights"],
-                           planner_search._army_groups(_default_army()), context)
+                           planner_search._army_groups(army), context)
         print(json.dumps(plan, indent=2))
     return 0
 

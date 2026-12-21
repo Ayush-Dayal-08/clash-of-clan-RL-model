@@ -238,7 +238,10 @@ def occupied_map(layout: LayoutSkeleton, grid: int = VISION_GRID) -> np.ndarray:
     """Footprint occupancy of every building + wall (traps excluded)."""
     occupied = np.zeros((grid, grid), dtype=bool)
     for obj in layout.objects:
-        side = CATALOG_BY_CODE[obj["code"]].side
+        entry = CATALOG_BY_CODE.get(obj.get("code", ""))
+        if entry is None:
+            continue
+        side = entry.side
         x, y = int(obj["x"]), int(obj["y"])
         if obj["code"] == "W":
             occupied[max(0, y):y + 1, max(0, x):x + 1] = True

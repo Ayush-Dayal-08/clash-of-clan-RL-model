@@ -363,8 +363,48 @@ class NativeRuntimeBlocked(RuntimeError):
     """Raised when the pinned native runtime assets are missing (never faked)."""
 
 
+def windows_docker_worker_command(external_dir: Path | None = None,
+                                  archive: Path | None = None,
+                                  bundle: Path | None = None) -> list[str]:
+    """Build a Docker Desktop worker command with POSIX container paths on Windows.
+
+    Mirrors NathanNT `linux_runtime._docker_runtime` without editing `external/`.
+    """
+    import hashlib
+    import shutil
+
+    paths.load_env()
+    ext = Path(external_dir) if external_dir else paths.NATHANNT_DIR
+    tar_path = Path(archive) if archive else paths.bionic_tar_path()
+    if tar_path is None or not tar_path.is_file():
+        raise NativeRuntimeBlocked(
+            "BIONIC_TAR missing: set BIONIC_TAR in ranked_rl/.env to android-api34-x86_64.tar")
+    bundle_dir = Path(bundle) if bundle else (
+        ext / ".tools" / "game-runtime" / paths.PINNED_APK_VERSION)
+    if not (bundle_dir / "lib" / "libg.so").is_file() or not (bundle_dir / "replay-worker").is_file():
+        raise NativeRuntimeBlocked(
+            f"prepared native runtime missing at {bundle_dir}; run verify_reference.py --apk --ndk first")
+    docker = shutil.which("docker")
+    if docker is None:
+        raise NativeRuntimeBlocked("docker executable not found on PATH")
+    with tar_path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    image = f"clash-playground-local:{digest}"
+    return [
+        docker, "run", "--rm", "-i", "--network", "none", "--read-only",
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--volume", f"{bundle_dir.resolve()}:/data/local/tmp/clash-bundle:ro",
+        "--env", "LD_LIBRARY_PATH=/data/local/tmp/clash-bundle/lib",
+        "--entrypoint", "/apex/com.android.runtime/bin/linker64",
+        image,
+        "/data/local/tmp/clash-bundle/replay-worker",
+        "/data/local/tmp/clash-bundle/lib/libg.so",
+        "/data/local/tmp/clash-bundle/assets",
+    ]
+
+
 class NativeReplayPoolBackend:
-    """NathanNT `ReplayPool` bridge (WSL2 Docker / offline Android x86-64 VM).
+    """NathanNT `ReplayPool` bridge (Docker Desktop / WSL2 Docker / offline Android VM).
 
     Requires, at call time: the external NathanNT clone, a prepared runtime
     (APK 19.32.4 tables + `libg.so` worker) and the APK-derived game database
@@ -376,35 +416,49 @@ class NativeReplayPoolBackend:
 
     def __init__(self, external_dir: Path | None = None, workers: int = 0,
                  worker_command: Sequence | None = None):
+        import threading
         self.external_dir = Path(external_dir) if external_dir else paths.NATHANNT_DIR
         self.workers = workers
         self.worker_command = list(worker_command) if worker_command else None
         self._pool = None
+        self._pool_lock = threading.Lock()
+
+    def close(self) -> None:
+        if self._pool is not None:
+            self._pool.close()
+            self._pool = None
+
+    def __enter__(self) -> "NativeReplayPoolBackend":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
 
     def _import_pool(self):
-        if self._pool is not None:
+        with self._pool_lock:
+            if self._pool is not None:
+                return self._pool
+            sim_dir = self.external_dir / "tools" / "clash-replay"
+            if not sim_dir.is_dir():
+                raise NativeRuntimeBlocked(
+                    f"NathanNT clone missing: clone it into {self.external_dir} "
+                    "(git clone https://github.com/NathanNT/clash-battle-engine)")
+            if not (paths.GAME_DATABASE / "manifest.json").is_file():
+                raise NativeRuntimeBlocked(
+                    "APK game database missing: run `python ranked_rl/data/sync_apk_db.py "
+                    "--apk ...` and prepare the native runtime (verify_reference.py) first")
+            sys.path.insert(0, str(sim_dir))
+            try:
+                import clash_sim  # noqa: PLC0415 - lazy on purpose
+            except ImportError as error:
+                raise NativeRuntimeBlocked(f"cannot import clash_sim: {error}") from error
+            finally:
+                sys.path.remove(str(sim_dir))
+            try:
+                self._pool = clash_sim.ReplayPool(self.workers, worker_command=self.worker_command)
+            except (FileNotFoundError, OSError, RuntimeError) as error:
+                raise NativeRuntimeBlocked(f"native ReplayPool unavailable: {error}") from error
             return self._pool
-        sim_dir = self.external_dir / "tools" / "clash-replay"
-        if not sim_dir.is_dir():
-            raise NativeRuntimeBlocked(
-                f"NathanNT clone missing: clone it into {self.external_dir} "
-                "(git clone https://github.com/NathanNT/clash-battle-engine)")
-        if not (paths.GAME_DATABASE / "manifest.json").is_file():
-            raise NativeRuntimeBlocked(
-                "APK game database missing: run `python ranked_rl/data/sync_apk_db.py "
-                "--apk ...` and prepare the native runtime (verify_reference.py) first")
-        sys.path.insert(0, str(sim_dir))
-        try:
-            import clash_sim  # noqa: PLC0415 - lazy on purpose
-        except ImportError as error:
-            raise NativeRuntimeBlocked(f"cannot import clash_sim: {error}") from error
-        finally:
-            sys.path.remove(str(sim_dir))
-        try:
-            self._pool = clash_sim.ReplayPool(self.workers, worker_command=self.worker_command)
-        except (FileNotFoundError, OSError, RuntimeError) as error:
-            raise NativeRuntimeBlocked(f"native ReplayPool unavailable: {error}") from error
-        return self._pool
 
     def simulate(self, document: dict, scenario: RobustScenario,
                  modifier_profile: dict | None = None) -> SimResult:
@@ -412,48 +466,136 @@ class NativeReplayPoolBackend:
         pool = self._import_pool()
         from ranked_rl.sim import modifiers as modifier_module
         native = _convert_document(document, scenario, modifier_profile,
-                                   modifier_module)
-        result = pool.run(native, ticks=[constants.MAX_TICKS])
+                                   modifier_module, external_dir=self.external_dir)
+        result = pool.run(native)
         return SimResult(stars=int(result["stars"]),
                          destruction=float(result["destruction"]),
                          end_tick=int(result.get("endTick", constants.MAX_TICKS)),
                          backend=self.name, disclaimer="native libg.so (19.32.4)")
 
 
+HERO_FLAG_ID = 94_000_000
+HERO_HALL_ID = 1_000_071
+LEGACY_HOME_HERO_ALTARS = frozenset({1_000_022, 1_000_025, 1_000_030, 1_000_066})
+
+
 def _convert_document(document: dict, scenario: RobustScenario,
                       modifier_profile: dict | None,
-                      modifier_module) -> dict:
+                      modifier_module,
+                      external_dir: Path | None = None) -> dict:
     """ranked_rl battle doc -> NathanNT replay document (level+attacker+cmd).
 
-    Positions come from the layout; GlobalIDs from the APK game database;
-    native level indices from nativeLevels.  Every conversion that needs real
-    game data raises NativeRuntimeBlocked with the exact missing step.
+    Uses the verified reference-19.32.4 `attack.json` envelope (`calendar`,
+    `globals`, attacker/defender tables) and enforces Hero Hall `numHeroes`,
+    `heroFlags` routing, legacy hero altar skipping, and monotonic ticks.
     """
-    from ranked_rl.data import village_raw_adapter
+    import copy
     from ranked_rl.vision import id_adapter
 
     if not modifier_module.available():
         raise NativeRuntimeBlocked("battle modifier tables missing (APK sync required)")
+    ext = Path(external_dir) if external_dir else paths.NATHANNT_DIR
+    ref_path = ext / "examples" / f"reference-{paths.PINNED_APK_VERSION}" / "attack.json"
+    if not ref_path.is_file():
+        raise NativeRuntimeBlocked(f"reference attack.json missing: {ref_path}")
 
-    layout_payload = {"objects": document.get("layout", {}).get("objects", [])}
-    import tempfile
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
-        json.dump(layout_payload, handle)
-        level_doc = village_raw_adapter.convert(layout_path=Path(handle.name))
+    doc = copy.deepcopy(json.loads(ref_path.read_text(encoding="utf-8")))
+    th_level = int(document.get("town_hall_level")
+                   or document.get("layout", {}).get("town_hall_level", 17))
+    doc["end_tick"] = constants.MAX_TICKS
+    doc["attacker"]["town_hall_lvl"] = max(0, th_level - 1)
+    doc["defender"]["town_hall_lvl"] = max(0, th_level - 1)
+    doc["defender"]["alliance_units"] = []
+    doc["level"]["buildings"] = []
+    doc["level"]["traps"] = []
+    doc["level"]["obstacles"] = []
+    doc["level"]["decos"] = []
+    doc["level"]["heroFlags"] = []
 
-    # Inject the scenario's hidden traps as native trap entries (defender side).
+    raw_objects = document.get("layout", {}).get("objects", [])
+    use_native_coords = any(isinstance(o.get("data"), dict) for o in raw_objects)
+    bid, tid, fid = 500_000_000, 503_000_000, 507_000_000
+    for obj in raw_objects:
+        if isinstance(obj.get("data"), dict):
+            gid = int(obj["data"]["global_id"])
+            table = obj["data"].get("table", "buildings")
+            x, y = int(obj.get("x", 0)), int(obj.get("y", 0))
+            lvl = int(obj["level_index"]) if obj.get("level_index") is not None else (
+                max(0, th_level - 1) if gid == 1_000_001 else 0)
+        else:
+            code = obj.get("code")
+            gid = id_adapter.resolve_global_id(code)
+            if gid is None:
+                raise NativeRuntimeBlocked(f"GlobalID for {code!r} unresolved (APK sync required)")
+            table = "traps" if code in constants.TRAP_CODES else "buildings"
+            x, y = constants.grid_to_native_tile(int(obj.get("x", 0)), int(obj.get("y", 0)))
+            # shortcut: non-TH layout objects default to lvl 0, upgrade when passing full village JSONs
+            lvl = max(0, th_level - 1) if gid == 1_000_001 else 0
+        if gid == HERO_FLAG_ID:
+            doc["level"]["heroFlags"].append({"data": gid, "id": fid, "lvl": 0, "x": x, "y": y, "s": 0})
+            fid += 1
+            continue
+        if gid in LEGACY_HOME_HERO_ALTARS:
+            continue
+        if table == "traps":
+            doc["level"]["traps"].append({"data": gid, "id": tid, "lvl": lvl, "x": x, "y": y})
+            tid += 1
+        else:
+            row = {"data": gid, "id": bid, "lvl": lvl, "x": x, "y": y}
+            if gid == HERO_HALL_ID:
+                row["numHeroes"] = 0
+            doc["level"]["buildings"].append(row)
+            bid += 1
+
+    # Inject scenario hidden traps (defender side, unique ids).
     for trap in scenario.traps:
         global_id = id_adapter.resolve_global_id(trap["code"])
         if global_id is None:
             raise NativeRuntimeBlocked(
                 f"GlobalID for trap {trap['code']} unresolved (APK sync required)")
-        level_doc["level"]["traps"].append({"data": global_id, "id": 505_999_000,
-                                            "lvl": 0, "x": int(trap["x"]), "y": int(trap["y"])})
+        tx, ty = int(trap["x"]), int(trap["y"])
+        if not use_native_coords:
+            tx, ty = constants.grid_to_native_tile(tx, ty)
+        doc["level"]["traps"].append({"data": global_id, "id": tid, "lvl": 0, "x": tx, "y": ty})
+        tid += 1
+
+    # Populate attacker inventory & levels from document["army"] when present.
+    army = document.get("army")
+    if isinstance(army, dict):
+        units = army.get("units", [])
+        spells = army.get("spells", [])
+        heroes = army.get("heroes", [])
+        siege = army.get("siege")
+        doc["attacker"]["units"] = [{"id": int(u["id"]), "cnt": int(u["count"])}
+                                    for u in units if u.get("count", 0) > 0]
+        doc["attacker"]["unit_upgrades"] = [{"id": int(u["id"]), "cnt": max(0, int(u.get("level", 1)) - 1)}
+                                            for u in units]
+        doc["attacker"]["spells"] = [{"id": int(s["id"]), "cnt": int(s["count"])}
+                                     for s in spells if s.get("count", 0) > 0]
+        doc["attacker"]["spell_upgrades"] = [{"id": int(s["id"]), "cnt": max(0, int(s.get("level", 1)) - 1)}
+                                             for s in spells]
+        doc["attacker"]["hero_upgrade"] = [{"id": int(h["id"]), "cnt": max(0, int(h.get("level", 1)) - 1)}
+                                           for h in heroes]
+        doc["attacker"]["hero_states"] = [{"id": int(h["id"]), "cnt": 2} for h in heroes]
+        if isinstance(siege, dict) and siege.get("id"):
+            doc["attacker"]["sieges"] = [{"id": int(siege["id"]), "cnt": 1}]
+            doc["attacker"]["sieges_upgrades"] = [{"id": int(siege["id"]),
+                                                   "cnt": max(0, int(siege.get("level", 1)) - 1)}]
 
     commands = []
+    previous_tick = -1
+    max_coord = constants.BATTLE_MAP * constants.TILE_UNITS - 1
     for order in document.get("plan", []):
         tick = constants.tick_at_second(order.get("t_seconds", 0.0))
-        ux, uy = constants.tile_to_native(order.get("x", 0), order.get("y", 0))
+        # libg consumes at most one command per tick (native_trial.py:225-232)
+        previous_tick = tick = max(previous_tick + 1, tick)
+        ox, oy = float(order.get("x", 0)), float(order.get("y", 0))
+        if not use_native_coords:
+            ox += constants.GRID_OFFSET
+            oy += constants.GRID_OFFSET
+        ux, uy = constants.tile_to_native(ox, oy)
+        ux = max(0, min(max_coord, ux))
+        uy = max(0, min(max_coord, uy))
         kind = order.get("kind", "troop")
         code = {"troop": constants.PLACE_ATTACKER, "hero": constants.PLACE_HERO,
                 "spell": constants.CAST_SPELL, "siege": constants.PLACE_ATTACKER,
@@ -462,24 +604,18 @@ def _convert_document(document: dict, scenario: RobustScenario,
         if code is None:
             raise NativeRuntimeBlocked(f"unsupported order kind for native sim: {kind}")
         native_id = int(order.get("id", 0))
-        if modifier_profile and kind in ("troop", "hero"):
-            pass  # attacking multipliers are handled by the engine's modifier profile
-        commands.append({"ct": code, "c": {"base": {"t": tick}, "d": native_id,
-                                           "x": ux, "y": uy, "a": False, "s": 0}})
+        body = {"base": {"t": tick}, "d": native_id, "x": ux, "y": uy}
+        if code == constants.PLACE_ATTACKER:
+            body.update({"a": False, "s": 0})
+        commands.append({"ct": code, "c": body})
+    doc["cmd"] = commands
 
-    document_native = {
-        "level": level_doc["level"],
-        "attacker": level_doc["defender"],   # attacker context assembled upstream
-        "defender": level_doc["defender"],
-        "end_tick": constants.MAX_TICKS,
-        "cmd": commands,
-    }
     if modifier_profile is not None:
         native_id = modifier_profile.get("nativeId")
         if native_id is None:
             raise NativeRuntimeBlocked("modifier nativeId missing (APK sync required)")
-        document_native["battle_modifier"] = native_id
-    return document_native
+        doc["battleModifier"] = native_id
+    return doc
 
 
 def default_backend(prefer_native: bool = True) -> object:
