@@ -1,0 +1,103 @@
+{
+  "schema": "ranked_rl/button_calibration/1",
+  "source_screenshot": "Screenshot_2026.12.22_19.34.29.191.png (1600x900, 4-hero Friendly Challenge scout screen)",
+  "screen": [
+    1600,
+    900
+  ],
+  "notes": "Measured via exact y=883 card-rim spans (121px pitch). Hero abilities reuse hero_slot_0..3 after deployment. CoC orders troops Healer(0), Balloon(1), Thrower(2), Archer(3). confirm_ok is placeholder until verified on Surrender popup.",
+  "buttons": {
+    "troop_slot_0": [
+      0.1025,
+      0.9067
+    ],
+    "troop_slot_1": [
+      0.1781,
+      0.9067
+    ],
+    "troop_slot_2": [
+      0.2537,
+      0.9067
+    ],
+    "troop_slot_3": [
+      0.3294,
+      0.9067
+    ],
+    "siege_slot_0": [
+      0.4138,
+      0.8889
+    ],
+    "hero_slot_0": [
+      0.4975,
+      0.9067
+    ],
+    "hero_slot_1": [
+      0.5737,
+      0.9067
+    ],
+    "hero_slot_2": [
+      0.6488,
+      0.9067
+    ],
+    "hero_slot_3": [
+      0.725,
+      0.9067
+    ],
+    "hero_ability_0": [
+      0.4975,
+      0.9067
+    ],
+    "hero_ability_1": [
+      0.5737,
+      0.9067
+    ],
+    "hero_ability_2": [
+      0.6488,
+      0.9067
+    ],
+    "hero_ability_3": [
+      0.725,
+      0.9067
+    ],
+    "spell_slot_0": [
+      0.8087,
+      0.9067
+    ],
+    "spell_slot_1": [
+      0.8938,
+      0.9067
+    ],
+    "surrender": [
+      0.0762,
+      0.74
+    ],
+    "next": [
+      0.9062,
+      0.7067
+    ],
+    "confirm_ok": [
+      0.5,
+      0.58
+    ]
+  },
+  "slots": {
+    "troop": {
+      "4000007": 0,
+      "4000005": 1,
+      "4000132": 2,
+      "4000001": 3
+    },
+    "siege": {
+      "4000087": 0
+    },
+    "hero": {
+      "28000007": 0,
+      "28000001": 1,
+      "28000002": 2,
+      "28000004": 3
+    },
+    "spell": {
+      "26000120": 0
+    }
+  }
+}

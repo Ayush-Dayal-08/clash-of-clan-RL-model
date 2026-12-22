@@ -259,8 +259,17 @@ def make_v2_planner(checkpoint_path: Path | None = None) -> Callable:
     return plan
 
 
-def default_slots(army: dict) -> dict:
-    """Sequential army-bar slot indices matching locked_army ordering (overridable in live config)."""
+def default_slots(army: dict, calibration_path: Path | None = None) -> dict:
+    """Load calibrated CoC attack-bar slots from button_calibration.json (sequential fallback)."""
+    path = Path(calibration_path) if calibration_path else paths.BUTTON_CALIBRATION
+    if path.is_file():
+        try:
+            raw_slots = json.loads(path.read_text(encoding="utf-8")).get("slots")
+            if isinstance(raw_slots, dict) and raw_slots:
+                return {kind: {int(k): int(v) for k, v in mapping.items()}
+                        for kind, mapping in raw_slots.items() if isinstance(mapping, dict)}
+        except (OSError, json.JSONDecodeError, ValueError):
+            pass
     return {
         "troop": {int(u["id"]): i for i, u in enumerate(army.get("units", []))},
         "spell": {int(s["id"]): i for i, s in enumerate(army.get("spells", []))},

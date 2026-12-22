@@ -274,7 +274,12 @@ class SafeExecutor:
                 executed += ok
                 skipped += 0 if ok else 1
             elif kind == "siege_release":
-                ok = self.click_button("confirm_ok", kind="siege_release")
+                slot_index = slots.get("siege", {}).get(order.get("id"))
+                slot_btn = f"siege_slot_{slot_index}" if slot_index is not None else None
+                if slot_btn is None or slot_btn not in self.buttons.buttons:
+                    skipped += 1
+                    continue
+                ok = self.click_button(slot_btn, kind="siege_release")
                 executed += ok
                 skipped += 0 if ok else 1
             else:  # WAIT and unknown kinds are no-ops

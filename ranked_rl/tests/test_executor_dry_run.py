@@ -178,7 +178,34 @@ def test_badge_verification_hook_records_consumption():
     ex.screen = SCREEN
     ex.click_button("troop_slot_0", kind="troop")
     assert ex.verified_drops == 1
-    assert badges and badges[0] == (int(0.065 * SCREEN[0]), int(0.94 * SCREEN[1]))
+    assert badges and badges[0] == ex.buttons.to_pixels("troop_slot_0", SCREEN)
+
+
+def test_button_calibration_and_default_slots_match_coc_bar():
+    army = {"units": [], "spells": [], "heroes": []}
+    slots = live_controller.default_slots(army)
+    assert slots["troop"] == {4000007: 0, 4000005: 1, 4000132: 2, 4000001: 3}
+    assert slots["siege"] == {4000087: 0}
+    assert slots["hero"] == {28000007: 0, 28000001: 1, 28000002: 2, 28000004: 3}
+    assert slots["spell"] == {26000120: 0}
+
+    btns = executor.ButtonCalibration.load()
+    assert btns.to_pixels("troop_slot_0", SCREEN) == (164, 816)
+    assert btns.to_pixels("next", SCREEN) == (1449, 636)
+    for idx in range(4):
+        assert btns.buttons[f"hero_ability_{idx}"] == btns.buttons[f"hero_slot_{idx}"]
+
+    ex = executor.SafeExecutor(adapters=FakeAdapters(), stop=_ok_stop(), dry_run=True, seed=0)
+    ex.screen = SCREEN
+    res = ex.execute_plan([{"kind": "siege_release", "id": 4000087, "t_seconds": 0.0}],
+                          _calibration(), slots=slots)
+    assert res["executed"] == 1 and res["skipped"] == 0
+    assert any(e.kind == "move" and e.detail.get("button") == "siege_slot_0" for e in ex.events)
+    assert not any(e.detail.get("button") == "confirm_ok" for e in ex.events)
+
+    res_missing = ex.execute_plan([{"kind": "siege_release", "id": 4000087, "t_seconds": 0.0}],
+                                  _calibration(), slots={})
+    assert res_missing["executed"] == 0 and res_missing["skipped"] == 1
 
 
 def test_normalized_button_calibration_roundtrip():
