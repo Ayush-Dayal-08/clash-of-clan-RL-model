@@ -331,3 +331,63 @@ def test_every_decision_is_logged_for_continual_improvement():
     serialized = live_controller.decision_log_to_json(controller.decisions)
     assert '"kind": "parse"' in serialized
     assert '"kind": "opening_executed"' in serialized
+
+
+def test_v2_planner_loads_checkpoint_shifts_coords_and_skips_combat_on_abort(tmp_path):
+    from ranked_rl.brain import v2_strategy
+
+    ckpt = tmp_path / "v2_best.json"
+    genome = v2_strategy.default_genome()
+    v2_strategy.save_checkpoint(ckpt, {
+        "generation": 1, "seed": 0, "population": [genome],
+        "best": {"genome": genome, "fitness": 72.88, "mean": 72.88, "p10": 50.0,
+                 "rate_2star": 0.56, "rate_3star": 0.31},
+    })
+    army = {
+        "units": [{"id": 4000110, "level": 3, "count": 1},
+                  {"id": 4000001, "level": 8, "count": 2}],
+        "spells": [{"id": v2_strategy.SPELL_RAGE, "level": 5, "count": 1},
+                   {"id": v2_strategy.SPELL_OVERGROWTH, "level": 3, "count": 1}],
+        "heroes": [{"id": 28000000, "level": 42}],
+        "siege": {"id": 4000087, "level": 5},
+    }
+    captured_orders = []
+
+    class RecordingExecutor(executor.SafeExecutor):
+        def execute_plan(self, orders, calibration, slots=None):
+            captured_orders.extend(orders)
+            return super().execute_plan(orders, calibration, slots)
+
+    # 1. Normal dry-run: loads v2 checkpoint, shifts vision -> native (+3), handles uncalibrated slots
+    stop_ok = _ok_stop()
+    ex = RecordingExecutor(adapters=FakeAdapters(), stop=stop_ok, dry_run=True, seed=0)
+    ex.screen = SCREEN
+    ctrl = live_controller.LiveController(
+        ex, live_tracker.LiveTracker(FakeCapture(), screen=SCREEN, poll_interval=0.25),
+        army, planner_fn=live_controller.make_v2_planner(ckpt), parse_fn=_parse_fn)
+    report = ctrl.scout(np.zeros((SCREEN[1], SCREEN[0], 3), np.uint8), _calibration(), stop_ok)
+    assert report["scout_seconds"] < 1.0
+    assert any(d.kind == "policy_selected" and d.detail["policy"] == "v2" for d in ctrl.decisions)
+    raw_spell = next(o for o in ctrl.opening_plan if o["kind"] == "spell")
+    exec_res = ctrl.execute_opening(_calibration(), slots=live_controller.default_slots(army))
+    assert exec_res["executed"] >= 1 and exec_res["skipped"] == 0
+    shifted_spell = next(o for o in captured_orders if o["kind"] == "spell" and o["id"] == raw_spell["id"])
+    assert shifted_spell["x"] == raw_spell["x"] + constants.GRID_OFFSET
+    assert shifted_spell["y"] == raw_spell["y"] + constants.GRID_OFFSET
+
+    # 2. Focus loss during opening skips combat_loop instead of sleeping 180s
+    stop_fail = emergency_stop.EmergencyStop(check_focus=lambda: False, check_bounds=lambda x, y: True)
+    ex_fail = executor.SafeExecutor(adapters=FakeAdapters(), stop=stop_fail, dry_run=True, seed=0)
+    ex_fail.screen = SCREEN
+    ctrl_fail = live_controller.LiveController(
+        ex_fail, live_tracker.LiveTracker(FakeCapture(), screen=SCREEN, poll_interval=0.25),
+        army, planner_fn=live_controller.make_v2_planner(tmp_path / "missing.json"),
+        parse_fn=_parse_fn)
+    outcome = ctrl_fail.run_attack(np.zeros((SCREEN[1], SCREEN[0], 3), np.uint8),
+                                   _calibration(), stop_fail,
+                                   slots=live_controller.default_slots(army),
+                                   battle_seconds=5.0)
+    assert outcome["combat"].get("skipped") is True
+    assert any(d.kind == "policy_selected" and d.detail["policy"] == "v2_default" for d in ctrl_fail.decisions)
+    assert any(d.kind == "combat_skipped" for d in ctrl_fail.decisions)
+    assert not any(d.kind == "combat_complete" for d in ctrl_fail.decisions)

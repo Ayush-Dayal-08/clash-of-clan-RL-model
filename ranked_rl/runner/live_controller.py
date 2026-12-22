@@ -128,15 +128,25 @@ class LiveController:
             "g5_latency_ok": scout_seconds <= G5_SCOUT_LATENCY_MAX_SECONDS,
         }
         self._decide("plan_locked", **{k: v for k, v in self.scout_report.items()})
+        if isinstance(outcome, dict) and outcome.get("policy"):
+            self._decide("policy_selected", policy=outcome["policy"],
+                         checkpoint=outcome.get("checkpoint"),
+                         val_mean=outcome.get("val_mean"))
         return self.scout_report
 
     # -- EXECUTE phase ----------------------------------------------------------------
     def execute_opening(self, calibration: dict, slots: dict | None = None) -> dict:
         if self.opening_plan is None:
             raise RuntimeError("call scout() first")
-        orders = self.opening_plan.to_orders(self.army) \
+        raw_orders = self.opening_plan.to_orders(self.army) \
             if hasattr(self.opening_plan, "to_orders") else list(self.opening_plan)
-        # fast-forward plan t=0 to the current wall clock (scout already consumed time)
+        # Planners emit 44x44 vision-grid coords while executor.click_tile expects 50x50 native tiles.
+        orders = [
+            ({**o, "x": float(o["x"]) + constants.GRID_OFFSET,
+              "y": float(o["y"]) + constants.GRID_OFFSET}
+             if "x" in o and "y" in o else dict(o))
+            for o in raw_orders
+        ]
         result = self.executor.execute_plan(orders, calibration, slots)
         self._decide("opening_executed", **result)
         return result
@@ -203,7 +213,13 @@ class LiveController:
             return {"refused": True, "decisions": [d.__dict__ for d in self.decisions]}
         scout = self.scout(screenshot, calibration, stop)
         execution = self.execute_opening(calibration, slots)
-        combat = self.combat_loop(stop, battle_seconds=battle_seconds)
+        if execution.get("aborted") or stop.triggered:
+            reason = execution.get("aborted") or stop.reason
+            combat = {"polls": 0, "reactions": 0, "elapsed": 0.0,
+                      "aborted": True, "skipped": True, "reason": reason}
+            self._decide("combat_skipped", reason=reason)
+        else:
+            combat = self.combat_loop(stop, battle_seconds=battle_seconds)
         return {"scout": scout, "execution": execution, "combat": combat,
                 "decisions": [decision.__dict__ for decision in self.decisions]}
 
@@ -216,6 +232,40 @@ def _default_profile() -> dict:
         except json.JSONDecodeError:
             pass
     return {"combat": {"hero_ability_hp_threshold": 0.35}}
+
+
+def make_v2_planner(checkpoint_path: Path | None = None) -> Callable:
+    """Return a planner_fn backed by v2_best.json (reloaded per scout, falls back to default)."""
+    from ranked_rl.brain import v2_strategy
+
+    ckpt_path = Path(checkpoint_path) if checkpoint_path else (paths.CHECKPOINTS / "v2_best.json")
+
+    def plan(layout: dict, army: dict, seed: int = 0) -> dict:
+        del seed  # deterministic geometry-conditioned strategy
+        ckpt = v2_strategy.load_checkpoint(ckpt_path)
+        if ckpt and ckpt.get("best"):
+            genome = ckpt["best"]["genome"]
+            policy = "v2"
+            val_mean = ckpt["best"].get("mean", ckpt["best"].get("fitness"))
+        else:
+            genome = v2_strategy.default_genome()
+            policy = "v2_default"
+            val_mean = None
+        th_level = int(layout.get("town_hall_level", 17))
+        orders = v2_strategy.compile_plan(genome, layout, army, town_hall_level=th_level)
+        return {"plan": orders, "policy": policy, "checkpoint": str(ckpt_path),
+                "val_mean": val_mean}
+
+    return plan
+
+
+def default_slots(army: dict) -> dict:
+    """Sequential army-bar slot indices matching locked_army ordering (overridable in live config)."""
+    return {
+        "troop": {int(u["id"]): i for i, u in enumerate(army.get("units", []))},
+        "spell": {int(s["id"]): i for i, s in enumerate(army.get("spells", []))},
+        "hero": {int(h["id"]): i for i, h in enumerate(army.get("heroes", [])[:4])},
+    }
 
 
 def _default_planner(layout: dict, army: dict, seed: int = 0) -> dict:
@@ -251,10 +301,9 @@ def main(argv: list[str] | None = None) -> int:
 
     import numpy as np
 
-    from ranked_rl.brain import planner_search
+    from ranked_rl.brain import planner_search, train_overnight
     from ranked_rl.runner import emergency_stop as emergency_stop_mod
     from ranked_rl.runner import executor as executor_mod
-    from ranked_rl.sim.gym_env import _default_army, _default_layout
     from ranked_rl.vision import calibrate_diamond
     from ranked_rl.vision import live_tracker as live_tracker_mod
 
@@ -262,6 +311,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=("dry-run", "live"), default="dry-run")
     parser.add_argument("--gate", choices=("g4", "g5"),
                         help="required for --mode live (G4 Friendly Challenges first)")
+    parser.add_argument("--policy", choices=("v2", "planner"), default="v2",
+                        help="v2=trained v2_best.json (default), planner=1s random search")
+    parser.add_argument("--checkpoint", type=Path, default=paths.CHECKPOINTS / "v2_best.json",
+                        help="path to v2_best.json checkpoint")
+    parser.add_argument("--army", type=Path, default=paths.CONFIGS / "locked_army.json",
+                        help="path to locked_army.json")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--battle-seconds", type=float,
                         default=float(constants.BATTLE_SECONDS),
@@ -269,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     screen = (1600, 900)
-    army = _default_army()
+    army = train_overnight.load_training_army(args.army, include_loadout=True)
     dry_run = args.mode == "dry-run"
     if dry_run:
         calibration = calibrate_diamond.compute_homography({
@@ -290,19 +345,22 @@ def main(argv: list[str] | None = None) -> int:
                                          parse_base.DiVitoBackend())
         capture = _root_seams.resource_tracker().capture_screen_rect
 
+    stop = emergency_stop_mod.EmergencyStop()
     executor = executor_mod.SafeExecutor(
         adapters=None if dry_run else executor_mod.DefaultAdapters(),
-        dry_run=dry_run, seed=args.seed)
+        stop=stop, dry_run=dry_run, seed=args.seed)
     executor.screen = screen
     tracker = live_tracker_mod.LiveTracker(capture, screen=screen, poll_interval=0.25)
-    stop = emergency_stop_mod.EmergencyStop()
+    planner_fn = (make_v2_planner(args.checkpoint) if args.policy == "v2"
+                  else (lambda layout, army_dict, seed=0: planner_search.search(
+                      layout, army_dict, budget_seconds=1.0, runs_per_candidate=4, seed=seed)))
     controller = LiveController(
         executor, tracker, army,
-        planner_fn=lambda layout, army_dict, seed=0: planner_search.search(
-            layout, army_dict, budget_seconds=1.0, runs_per_candidate=4, seed=seed),
+        planner_fn=planner_fn,
         parse_fn=parse_fn, seed=args.seed, live_mode=not dry_run, gate=args.gate)
     screenshot = capture(0, 0, screen[0], screen[1])
     outcome = controller.run_attack(screenshot, calibration, stop,
+                                    slots=default_slots(army),
                                     battle_seconds=args.battle_seconds)
     print(decision_log_to_json(controller.decisions))
     return 1 if outcome.get("refused") else 0

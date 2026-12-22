@@ -242,29 +242,35 @@ class SafeExecutor:
                 self.aborted_reason = self.stop.reason
                 break
             target_t = float(order.get("t_seconds", 0.0))
-            while time.perf_counter() - started < min(target_t, constants.BATTLE_SECONDS):
-                if self.stop.triggered:
-                    break
-                time.sleep(0.01)
+            if not self.dry_run:
+                while time.perf_counter() - started < min(target_t, constants.BATTLE_SECONDS):
+                    if self.stop.triggered:
+                        break
+                    time.sleep(0.01)
             kind = order.get("kind", "troop")
             if kind in ("troop", "spell", "hero", "siege"):
                 slot_index = slots.get(kind, {}).get(order.get("id"))
-                if slot_index is None:
-                    # no slot mapping: click the field directly (troop already selected)
-                    ok = self.click_tile(int(order.get("x", 22)), int(order.get("y", 22)),
+                slot_btn = f"{kind}_slot_{slot_index}" if slot_index is not None else None
+                if slot_btn is None or slot_btn not in self.buttons.buttons:
+                    # no calibrated slot button: click the field directly (card already selected)
+                    ok = self.click_tile(int(round(order.get("x", 22))), int(round(order.get("y", 22))),
                                          calibration, kind=kind,
                                          count=int(order.get("count", 1)))
                 else:
-                    ok = self.click_button(f"{kind}_slot_{slot_index}", kind="select")
+                    ok = self.click_button(slot_btn, kind="select")
                     if ok:
-                        ok = self.click_tile(int(order.get("x", 22)), int(order.get("y", 22)),
+                        ok = self.click_tile(int(round(order.get("x", 22))), int(round(order.get("y", 22))),
                                              calibration, kind=kind,
                                              count=int(order.get("count", 1)))
                 executed += ok
                 skipped += 0 if ok else 1
             elif kind == "hero_ability":
                 slot_index = slots.get("hero", {}).get(order.get("id"), 0)
-                ok = self.click_button(f"hero_ability_{slot_index}", kind="ability")
+                ability_btn = f"hero_ability_{slot_index}"
+                if ability_btn not in self.buttons.buttons:
+                    skipped += 1
+                    continue
+                ok = self.click_button(ability_btn, kind="ability")
                 executed += ok
                 skipped += 0 if ok else 1
             elif kind == "siege_release":
