@@ -577,6 +577,28 @@ def _convert_document(document: dict, scenario: RobustScenario,
         doc["attacker"]["hero_upgrade"] = [{"id": int(h["id"]), "cnt": max(0, int(h.get("level", 1)) - 1)}
                                            for h in heroes]
         doc["attacker"]["hero_states"] = [{"id": int(h["id"]), "cnt": 2} for h in heroes]
+        doc["attacker"]["home_village_hero_line_up"] = [int(h["id"]) for h in heroes]
+        doc["attacker"]["pets"] = []
+        doc["attacker"]["pet_upgrades"] = []
+        doc["attacker"]["character_item_claimed"] = []
+        doc["attacker"]["character_item_upgrades"] = []
+        doc["attacker"]["character_item_equipped_characters"] = []
+        doc["attacker"]["character_item_equipped_slots"] = []
+        for h in heroes:
+            hid = int(h["id"])
+            for slot, item in enumerate(h.get("equipment") or []):
+                gid = int(item["id"])
+                lvl = max(0, int(item.get("level", 1)) - 1)
+                doc["attacker"]["character_item_claimed"].append(gid)
+                doc["attacker"]["character_item_upgrades"].append({"id": gid, "cnt": lvl})
+                doc["attacker"]["character_item_equipped_characters"].append({"f": gid, "s": hid})
+                doc["attacker"]["character_item_equipped_slots"].append({"id": gid, "cnt": slot})
+            pet = h.get("pet")
+            if isinstance(pet, dict) and pet.get("id"):
+                pid = int(pet["id"])
+                doc["attacker"]["pet_upgrades"].append(
+                    {"id": pid, "cnt": max(0, int(pet.get("level", 1)) - 1)})
+                doc["attacker"]["pets"].append({"f": hid, "s": pid})
         if isinstance(siege, dict) and siege.get("id"):
             doc["attacker"]["sieges"] = [{"id": int(siege["id"]), "cnt": 1}]
             doc["attacker"]["sieges_upgrades"] = [{"id": int(siege["id"]),
@@ -589,12 +611,6 @@ def _convert_document(document: dict, scenario: RobustScenario,
         tick = constants.tick_at_second(order.get("t_seconds", 0.0))
         # libg consumes at most one command per tick (native_trial.py:225-232)
         previous_tick = tick = max(previous_tick + 1, tick)
-        # Plan orders are always in 44x44 vision-grid coords (-1.5..45.5); shift into
-        # the 50x50 native grass ring (1.5..48.5) without tile_to_native's +256 bias.
-        ox = float(order.get("x", 0)) + constants.GRID_OFFSET
-        oy = float(order.get("y", 0)) + constants.GRID_OFFSET
-        ux = max(0, min(max_coord, int(round(ox * constants.TILE_UNITS))))
-        uy = max(0, min(max_coord, int(round(oy * constants.TILE_UNITS))))
         kind = order.get("kind", "troop")
         code = {"troop": constants.PLACE_ATTACKER, "hero": constants.PLACE_HERO,
                 "spell": constants.CAST_SPELL, "siege": constants.PLACE_ATTACKER,
@@ -603,9 +619,21 @@ def _convert_document(document: dict, scenario: RobustScenario,
         if code is None:
             raise NativeRuntimeBlocked(f"unsupported order kind for native sim: {kind}")
         native_id = int(order.get("id", 0))
-        body = {"base": {"t": tick}, "d": native_id, "x": ux, "y": uy}
-        if code == constants.PLACE_ATTACKER:
-            body.update({"a": False, "s": 0})
+        # Exact NathanNT attack_plan.py:58-67 wire shapes (no x/y on activations).
+        if kind == "siege_release":
+            body = {"t": tick, "d": native_id}
+        elif kind == "hero_ability":
+            body = {"base": {"t": tick}, "d": native_id}
+        else:
+            # Plan orders are always in 44x44 vision-grid coords (-1.5..45.5); shift into
+            # the 50x50 native grass ring (1.5..48.5) without tile_to_native's +256 bias.
+            ox = float(order.get("x", 0)) + constants.GRID_OFFSET
+            oy = float(order.get("y", 0)) + constants.GRID_OFFSET
+            ux = max(0, min(max_coord, int(round(ox * constants.TILE_UNITS))))
+            uy = max(0, min(max_coord, int(round(oy * constants.TILE_UNITS))))
+            body = {"base": {"t": tick}, "d": native_id, "x": ux, "y": uy}
+            if code == constants.PLACE_ATTACKER:
+                body.update({"a": False, "s": 0})
         commands.append({"ct": code, "c": body})
     doc["cmd"] = commands
 
