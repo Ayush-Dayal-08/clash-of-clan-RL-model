@@ -180,6 +180,104 @@ def load_calibration(path: Path | None = None) -> dict:
     }
 
 
+def auto_calibrate_diamond(image: np.ndarray, slope: float = 0.75) -> dict | None:
+    """Detect the CoC red deploy-limit diamond on any zoomed/panned scout frame.
+
+    Uses thin-crimson filtering + +-0.75 isometric projection peaks + IRLS line
+    refinement, then insets the 46x46 red border by 1 tile to the 44x44 grass
+    diamond. Returns None cleanly when no valid scout border is visible.
+    """
+    if image is None or image.ndim != 3:
+        return None
+    h, w = image.shape[:2]
+    b = image[:, :, 0].astype(np.int16)
+    g = image[:, :, 1].astype(np.int16)
+    r = image[:, :, 2].astype(np.int16)
+    raw = (r - g > 65) & (r - b > 75) & (r > 125) & (g < 80) & (b < 70)
+    # Strip solid red UI buttons/roofs; keep only thin border strokes.
+    opened = cv2.morphologyEx(raw.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    red = raw & (opened == 0)
+    red[int(h * 0.81):, :] = False
+    red[int(h * 0.66):int(h * 0.81), :int(w * 0.29)] = False
+    ys, xs = np.where(red)
+    if len(xs) < 400:
+        return None
+
+    def fit_pair(vals: np.ndarray, sign: int):
+        vmin, vmax = int(np.floor(vals.min())), int(np.ceil(vals.max()))
+        hist, edges = np.histogram(vals, bins=max(1, (vmax - vmin) // 2), range=(vmin, vmax))
+        sh = np.convolve(hist, np.array([1.0, 2.0, 1.0]), mode="same")
+        thr = max(300.0, float(sh.max()) * 0.25)
+        idxs = np.where(sh >= thr)[0]
+        if len(idxs) < 2:
+            return None
+        clusters, cur = [], [int(idxs[0])]
+        for idx in idxs[1:]:
+            if int(idx) <= cur[-1] + 25:
+                cur.append(int(idx))
+            else:
+                clusters.append(cur)
+                cur = [int(idx)]
+        clusters.append(cur)
+        if len(clusters) < 2:
+            return None
+
+        def refine(cl: list[int]) -> tuple[float, float]:
+            peak_i = cl[int(np.argmax(sh[cl]))]
+            c0 = 0.5 * (edges[peak_i] + edges[peak_i + 1])
+            sel = np.abs(vals - c0) < 6.0
+            px, py = xs[sel].astype(np.float64), ys[sel].astype(np.float64)
+            if len(px) < 40:
+                return (-sign * slope, float(c0))
+            m, c = np.polyfit(px, py, 1)
+            if abs(abs(m) - slope) > 0.08 or (m * (-sign * slope) <= 0):
+                return (-sign * slope, float(c0))
+            inl = np.abs(m * px + c - py) < 2.0
+            if int(inl.sum()) >= 40:
+                m, c = np.polyfit(px[inl], py[inl], 1)
+            return (float(m), float(c))
+
+        return refine(clusters[0]), refine(clusters[-1])
+
+    p_sum = fit_pair(ys + slope * xs, +1)
+    p_diff = fit_pair(ys - slope * xs, -1)
+    if p_sum is None or p_diff is None:
+        return None
+    nw, se = p_sum
+    ne, sw = p_diff
+
+    def intersect(l1: tuple[float, float], l2: tuple[float, float]) -> PixelPoint:
+        x = (l2[1] - l1[1]) / (l1[0] - l2[0])
+        return (float(x), float(l1[0] * x + l1[1]))
+
+    red_corners = {
+        "TOP": intersect(nw, ne), "RIGHT": intersect(ne, se),
+        "BOTTOM": intersect(se, sw), "LEFT": intersect(sw, nw),
+    }
+    span_x = red_corners["RIGHT"][0] - red_corners["LEFT"][0]
+    span_y = red_corners["BOTTOM"][1] - red_corners["TOP"][1]
+    aspect = span_y / max(1e-6, span_x)
+    if not (0.50 * w <= span_x <= 1.30 * w) or not (0.71 <= aspect <= 0.79):
+        return None
+
+    red_arr = np.array([red_corners[k] for k in CORNER_ORDER], dtype=np.float32)
+    h_red = cv2.getPerspectiveTransform(
+        np.array([(0, 0), (46, 0), (46, 46), (0, 46)], dtype=np.float32), red_arr)
+    g44 = cv2.perspectiveTransform(
+        np.array([[[1, 1], [45, 1], [45, 45], [1, 45]]], dtype=np.float64), h_red)[0]
+    corners = {k: (round(float(g44[i, 0]), 2), round(float(g44[i, 1]), 2))
+               for i, k in enumerate(CORNER_ORDER)}
+    cal = compute_homography(corners)
+    cal["meta"] = {
+        "screen": [int(w), int(h)],
+        "source": "auto_red_line",
+        "span_x": round(float(span_x), 1),
+        "aspect": round(float(aspect), 4),
+        "red_corners": {k: [round(v[0], 1), round(v[1], 1)] for k, v in red_corners.items()},
+    }
+    return cal
+
+
 # -------------------------------------------------------------------------------------
 # Interactive picker (Windows / desktop only; lazy GUI import)
 # -------------------------------------------------------------------------------------

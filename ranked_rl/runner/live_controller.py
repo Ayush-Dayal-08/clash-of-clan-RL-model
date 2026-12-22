@@ -61,7 +61,7 @@ class LiveController:
                  planner_fn: Callable | None = None,
                  parse_fn: Callable | None = None,
                  layout_db=None, seed: int = 0, live_mode: bool = False,
-                 gate: str | None = None):
+                 gate: str | None = None, auto_recalibrate: bool = False):
         self.executor = executor
         self.tracker = tracker
         self.army = army
@@ -72,8 +72,10 @@ class LiveController:
         self.seed = seed
         self.live_mode = live_mode
         self.gate = gate
+        self.auto_recalibrate = auto_recalibrate
         self.decisions: list[Decision] = []
         self.opening_plan = None
+        self.active_calibration: dict | None = None
         self.scout_report: dict = {}
         self._t0 = time.perf_counter()
 
@@ -104,6 +106,24 @@ class LiveController:
         started = time.perf_counter()
         if self.parse_fn is None:
             raise RuntimeError("parse_fn required (vision/parse_base backend)")
+        cal_mode = "static"
+        if self.auto_recalibrate:
+            from ranked_rl.vision import calibrate_diamond
+            cal_w, cal_h = (calibration.get("meta") or {}).get("screen", (1600, 900))
+            probe = screenshot
+            if screenshot.shape[1] != cal_w or screenshot.shape[0] != cal_h:
+                import cv2
+                probe = cv2.resize(screenshot, (int(cal_w), int(cal_h)))
+            auto_cal = calibrate_diamond.auto_calibrate_diamond(probe)
+            if auto_cal is not None:
+                calibration = auto_cal
+                cal_mode = "auto_red_line"
+            else:
+                cal_mode = "fallback_static"
+            self._decide("calibration", mode=cal_mode,
+                         corners=calibration.get("corners"),
+                         span_x=(calibration.get("meta") or {}).get("span_x"))
+        self.active_calibration = calibration
         layout = self.parse_fn(screenshot, calibration)
         parse_seconds = time.perf_counter() - started
         self._decide("parse", seconds=round(parse_seconds, 3),
@@ -124,6 +144,7 @@ class LiveController:
             "parse_seconds": round(parse_seconds, 3),
             "plan_seconds": round(plan_seconds, 3),
             "prior_mode": prior.mode,
+            "calibration_mode": cal_mode,
             "layout_objects": len(layout.get("objects", [])),
             "within_scout_window": scout_seconds <= SCOUT_WINDOW_SECONDS,
             "first_drop_target_met": scout_seconds <= FIRST_DROP_TARGET_SECONDS,
@@ -214,7 +235,8 @@ class LiveController:
         if not self._preflight(stop):
             return {"refused": True, "decisions": [d.__dict__ for d in self.decisions]}
         scout = self.scout(screenshot, calibration, stop)
-        execution = self.execute_opening(calibration, slots)
+        active_cal = self.active_calibration or calibration
+        execution = self.execute_opening(active_cal, slots)
         if execution.get("aborted") or stop.triggered:
             reason = execution.get("aborted") or stop.reason
             combat = {"polls": 0, "reactions": 0, "elapsed": 0.0,
@@ -389,13 +411,38 @@ def main(argv: list[str] | None = None) -> int:
     controller = LiveController(
         executor, tracker, army,
         planner_fn=planner_fn,
-        parse_fn=parse_fn, seed=args.seed, live_mode=not dry_run, gate=args.gate)
+        parse_fn=parse_fn, seed=args.seed, live_mode=not dry_run, gate=args.gate,
+        auto_recalibrate=not dry_run)
     screenshot = capture(origin[0], origin[1], screen[0], screen[1])
     outcome = controller.run_attack(screenshot, calibration, stop,
                                     slots=default_slots(army),
                                     battle_seconds=args.battle_seconds)
-    print(decision_log_to_json(controller.decisions))
+    log_text = decision_log_to_json(controller.decisions)
+    if not dry_run:
+        _save_live_debug(screenshot, controller.active_calibration or calibration, log_text)
+    print(log_text)
     return 1 if outcome.get("refused") else 0
+
+
+def _save_live_debug(screenshot: np.ndarray, calibration: dict, log_text: str) -> None:
+    """Persist the latest live scout overlay and decision log in gitignored ranked_rl/logs/."""
+    try:
+        import cv2
+        log_dir = paths.REPO_ROOT / "ranked_rl" / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "last_run.json").write_text(log_text, encoding="utf-8")
+        vis = screenshot.copy()
+        meta = calibration.get("meta") or {}
+        cal_w, cal_h = meta.get("screen", (1600, 900))
+        sx, sy = vis.shape[1] / float(cal_w), vis.shape[0] / float(cal_h)
+        corners = calibration.get("corners") or {}
+        if len(corners) == 4:
+            pts = np.array([[int(round(corners[k][0] * sx)), int(round(corners[k][1] * sy))]
+                            for k in ("TOP", "RIGHT", "BOTTOM", "LEFT")], dtype=np.int32)
+            cv2.polylines(vis, [pts], True, (255, 255, 0), 2)
+        cv2.imwrite(str(log_dir / "last_scout.png"), vis)
+    except Exception:  # noqa: BLE001 - debug artifact must never crash an attack
+        pass
 
 
 if __name__ == "__main__":  # pragma: no cover - exercised via the dry-run smoke test

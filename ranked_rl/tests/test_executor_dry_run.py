@@ -268,6 +268,49 @@ def test_executor_scales_to_1920x1080_with_origin_and_blocks_hud_overlap():
     assert res["executed"] == 1 and res["skipped"] == 0 and res["hud_clamped"] == 3
 
 
+def test_auto_calibrate_diamond_handles_zoom_pan_and_live_override():
+    import cv2
+    from ranked_rl.vision import calibrate_diamond
+
+    # Blank frame returns None cleanly.
+    assert calibrate_diamond.auto_calibrate_diamond(np.zeros((900, 1600, 3), np.uint8)) is None
+
+    def make_scout(top, right, bottom, left):
+        img = np.full((900, 1600, 3), (60, 110, 70), dtype=np.uint8)
+        poly = np.array([top, right, bottom, left], dtype=np.int32)
+        cv2.polylines(img, [poly], True, (25, 35, 190), 2)
+        return img
+
+    # Test two different camera positions/zooms.
+    cases = [
+        ((800, 30), (1320, 420), (800, 810), (280, 420)),
+        ((940, 10), (1420, 370), (940, 730), (460, 370)),
+    ]
+    for top, right, bottom, left in cases:
+        cal = calibrate_diamond.auto_calibrate_diamond(make_scout(top, right, bottom, left))
+        assert cal is not None and cal["meta"]["source"] == "auto_red_line"
+        red_c = cal["meta"]["red_corners"]
+        for name, expected in zip(("TOP", "RIGHT", "BOTTOM", "LEFT"), (top, right, bottom, left)):
+            assert abs(red_c[name][0] - expected[0]) <= 3.0
+            assert abs(red_c[name][1] - expected[1]) <= 3.0
+
+    # Verify LiveController uses recalibrated corners instead of stale input calibration.
+    img = make_scout(*cases[1])
+    stale_cal = calibrate_diamond.compute_homography({
+        "TOP": (400.0, 20.0), "RIGHT": (700.0, 245.0),
+        "BOTTOM": (400.0, 470.0), "LEFT": (100.0, 245.0)})
+    ctrl = live_controller.LiveController(
+        executor.SafeExecutor(adapters=FakeAdapters(), stop=_ok_stop(), dry_run=True),
+        live_tracker.LiveTracker(FakeCapture(), screen=SCREEN, poll_interval=0.25),
+        {"units": [], "spells": [], "heroes": []},
+        planner_fn=lambda layout, army, seed=0: {"plan": []},
+        parse_fn=_parse_fn,
+        auto_recalibrate=True)
+    report = ctrl.scout(img, stale_cal, _ok_stop())
+    assert report["calibration_mode"] == "auto_red_line"
+    assert ctrl.active_calibration["corners"]["LEFT"][0] > 400.0
+
+
 def test_normalized_button_calibration_roundtrip():
     buttons = executor.ButtonCalibration()
     assert buttons.to_pixels("confirm_ok", SCREEN) == (int(0.50 * 1600), int(0.58 * 900))
