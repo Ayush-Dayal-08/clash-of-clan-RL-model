@@ -130,3 +130,47 @@ def test_v2_overnight_mock_smoke_and_resume(tmp_path):
     args.max_generations = 1
     assert train_overnight.run_training(args) == 0
     assert len(metrics.read_text(encoding="utf-8").strip().splitlines()) == 3
+
+
+def test_locked_thrower_army_legality_and_both_walk_modes():
+    assert v2_strategy.GENE_COUNT == 38
+    army = train_overnight.load_training_army(include_loadout=True)
+    assert [u["count"] for u in army["units"]] == [6, 15, 3, 1]
+    assert sum(s["count"] for s in army["spells"]) == 11
+    assert {h["id"] for h in army["heroes"]} == {28_000_007, 28_000_001, 28_000_002, 28_000_004}
+    dd = next(h for h in army["heroes"] if h["id"] == 28_000_007)
+    rc = next(h for h in army["heroes"] if h["id"] == 28_000_004)
+    assert dd["pet"]["id"] == 73_000_010 and rc["pet"]["id"] == 73_000_004
+
+    walk_idx = v2_strategy.GENE_NAMES.index("walk_mode")
+    for walk_val in (0.0, 1.0):
+        g = v2_strategy.default_genome()
+        g[walk_idx] = walk_val
+        orders = v2_strategy.compile_plan(g, _default_layout(), army)
+        assert sum(1 for o in orders if o["kind"] == "spell" and o["id"] == v2_strategy.SPELL_TOTEM) == 11
+        assert sum(1 for o in orders if o["kind"] == "hero") == 4
+        assert sum(1 for o in orders if o["kind"] == "hero_ability") == 4
+        assert sum(1 for o in orders if o["kind"] == "troop" and o["id"] == v2_strategy.HEALER_ID) == 6
+        assert orders[0]["id"] == v2_strategy.BALLOON_ID
+
+
+def test_start_stage_2_and_mismatched_gene_count_resets_state(tmp_path):
+    import json
+    ckpt_dir = tmp_path / "ckpts"
+    ckpt_dir.mkdir()
+    (ckpt_dir / "overnight_v2_state.json").write_text(
+        json.dumps({"engine": "v2", "gene_count": 33, "elapsed_seconds": 999.0,
+                    "generation": 50, "battles_total": 5000, "best_by_stage": {"warmup": 100.0}}),
+        encoding="utf-8",
+    )
+    metrics = tmp_path / "v2_metrics.jsonl"
+    args = argparse.Namespace(
+        engine="v2", backend="mock", hours=10.0, start_stage=2, workers=1, population=4,
+        bases_per_gen=1, seed=11, max_generations=1, villages_dir=None, army=None,
+        checkpoint_dir=ckpt_dir, metrics_log=metrics,
+    )
+    assert train_overnight.run_training(args) == 0
+    row = json.loads(metrics.read_text(encoding="utf-8").strip())
+    assert row["gen"] == 1 and row["stage"] == "challenge"
+    saved = json.loads((ckpt_dir / "overnight_v2_state.json").read_text(encoding="utf-8"))
+    assert saved["gene_count"] == 38

@@ -1,10 +1,9 @@
-"""Compact coordinated-entry strategy brain (v2) for TH14-TH19 ground attacks.
+"""Compact coordinated-entry strategy brain (v2) for TH14-TH19 attacks.
 
-Replaces uncoordinated 12,965-weight per-group corner splitting with a 33-gene
-interpretable policy in [0, 1]^33 that keeps funnel, tanks, siege, heroes
-(with real owned equipment & pets), healers, wall breakers, all 6 spell types,
-and all 4 hero abilities coordinated relative to the TH/defense geometry of any
-TH14-TH19 base across any D4 orientation.
+Replaces uncoordinated 12,965-weight per-group corner splitting with a 38-gene
+interpretable policy in [0, 1]^38 supporting both the locked Thrower + 11 Totem
+Spell + Dragon Duke army (learnable Warden Smash vs Queen Walk + Balloon mine
+sweeps) and legacy Root Rider ground armies across any D4 orientation.
 """
 
 from __future__ import annotations
@@ -32,25 +31,31 @@ DEFAULT_EQUIP_IDS: Dict[int, Tuple[int, int]] = {
     28_000_001: (90_000_048, 90_000_015),  # AQ: Action Figure + Frozen Arrow
     28_000_002: (90_000_022, 90_000_005),  # GW: Fireball + Life Gem
     28_000_004: (90_000_040, 90_000_013),  # RC: Electro Boots + Rocket Spear
+    28_000_007: (90_000_060, 90_000_052),  # Dragon Duke: Draconic Counter + Fire Heart
 }
 DEFAULT_PET_IDS: Dict[int, int] = {
     28_000_000: 73_000_004,  # BK: Phoenix
     28_000_001: 73_000_003,  # AQ: Unicorn
     28_000_002: 73_000_009,  # GW: Frosty
-    28_000_004: 73_000_010,  # RC: Spirit Fox
+    28_000_004: 73_000_004,  # RC: Phoenix
+    28_000_007: 73_000_010,  # Dragon Duke: Spirit Fox
 }
 
 KEY_DEFENSE_CODES = frozenset(constants.KEY_TARGET_CODES) | frozenset({"XB", "RI", "MA", "SW"})
-TANK_ORDER = (4_000_110, 4_000_053, 4_000_095)  # Root Rider, Yeti, Electro Titan
+TANK_ORDER = (4_000_110, 4_000_053, 4_000_095, 4_000_132)  # Root Rider, Yeti, ET, Thrower
 HEALER_ID = 4_000_007
 WB_ID = 4_000_004
 ARCHER_ID = 4_000_001
+BALLOON_ID = 4_000_005
+HEADHUNTER_ID = 4_000_082
 SPELL_RAGE = 26_000_002
 SPELL_FREEZE = 26_000_005
 SPELL_POISON = 26_000_009
 SPELL_EQ = 26_000_010
 SPELL_INVIS = 26_000_035
 SPELL_OVERGROWTH = 26_000_070
+SPELL_TOTEM = 26_000_120
+BK_ID, AQ_ID, GW_ID, RC_ID, DD_ID = 28_000_000, 28_000_001, 28_000_002, 28_000_004, 28_000_007
 
 # (name, lo, hi, default)
 GENE_SPEC: Tuple[Tuple[str, float, float, float], ...] = (
@@ -69,7 +74,7 @@ GENE_SPEC: Tuple[Tuple[str, float, float, float], ...] = (
     ("et_delay", 0.2, 4.5, 1.8),
     ("siege_delay", 0.2, 5.5, 2.2),
     ("hero_delay", 0.2, 6.5, 2.8),
-    ("healer_delay", 0.8, 8.0, 4.0),
+    ("healer_delay", 0.5, 8.0, 1.2),
     ("wb_delay", 0.0, 7.0, 4.5),
     # Hero ability delays (seconds after each hero deploys)
     ("bk_abil_dt", 2.0, 35.0, 9.0),
@@ -91,8 +96,14 @@ GENE_SPEC: Tuple[Tuple[str, float, float, float], ...] = (
     ("invis1_dt", 8.0, 38.0, 18.0),
     ("invis2_dt", 14.0, 50.0, 24.0),
     ("poison_dt", 5.0, 28.0, 12.0),
-    # Siege release (0 disables manual release; > 0.5 triggers at that dt after siege drop)
+    # Siege release (0 disables manual release; > 1.5 triggers at that dt after siege drop)
     ("siege_release_dt", 0.0, 35.0, 0.0),
+    # Thrower + Totem Spell + Queen-Walk vs Warden-Smash controls
+    ("walk_mode", 0.0, 1.0, 0.25),         # < 0.5 Warden Smash, >= 0.5 Queen Walk flank
+    ("walk_delay", 4.0, 18.0, 9.0),        # funnel lead time when walk_mode >= 0.5
+    ("totem_start_frac", 0.20, 0.60, 0.35),
+    ("totem_span", 0.30, 0.85, 0.65),
+    ("totem_gap", 2.0, 7.5, 4.5),
 )
 GENE_COUNT = len(GENE_SPEC)
 GENE_NAMES = tuple(item[0] for item in GENE_SPEC)
@@ -228,7 +239,7 @@ def _pick_key_defenses(th_xy: Tuple[float, float], ax: float, ay: float,
 def compile_plan(genome: np.ndarray, layout: dict, army: dict,
                  context: dict | None = None,
                  town_hall_level: int = 17) -> List[dict]:
-    """Compile a 33-gene strategy into legal native-ready orders (44x44 vision coords)."""
+    """Compile a 38-gene strategy into legal native-ready orders (44x44 vision coords)."""
     p = decode_params(genome)
     ctx = context if context is not None else neuro_policy.village_context(layout, town_hall_level)
     th_xy, defenses = _geometry_from_layout(layout)
@@ -256,11 +267,23 @@ def compile_plan(genome: np.ndarray, layout: dict, army: dict,
     siege = army.get("siege")
 
     orders: List[dict] = []
-    t_push = max(0.0, p["funnel_delay"])
+    healers = units_by_id.get(HEALER_ID, 0)
+    hero_ids = {int(h["id"]) for h in heroes}
+    queen_walk = (p["walk_mode"] >= 0.5 and AQ_ID in hero_ids and healers >= 4
+                  and units_by_id.get(4_000_132, 0) > 0)
+    t_push = max(0.0, p["walk_delay"] if queen_walk else p["funnel_delay"])
 
-    # 1. Funnel archers on both flanks
+    # 0. Balloons sweep Seeking Air Mines before Healers arrive
+    balloons = units_by_id.get(BALLOON_ID, 0)
+    for i in range(balloons):
+        span = (i - (balloons - 1) * 0.5) * 3.5
+        x, y = edge_pos(span)
+        orders.append({"kind": "troop", "id": BALLOON_ID, "x": x, "y": y,
+                       "count": 1, "t_seconds": 0.15 + i * 0.18})
+
+    # 1. Funnel archers on both flanks (<= 2 archers saved as cleanup)
     archers = units_by_id.get(ARCHER_ID, 0)
-    if archers > 0:
+    if archers > 2:
         half = archers // 2
         for i in range(archers):
             side = -1.0 if i < half else 1.0
@@ -268,21 +291,48 @@ def compile_plan(genome: np.ndarray, layout: dict, army: dict,
             x, y = edge_pos(side * (p["funnel_offset"] + local_i * 0.6))
             orders.append({"kind": "troop", "id": ARCHER_ID, "x": x, "y": y,
                            "count": 1, "t_seconds": 0.1 + i * 0.11})
+    elif archers > 0:
+        for i in range(archers):
+            x, y = edge_pos(p["funnel_offset"] * (1.0 if i % 2 == 0 else -1.0))
+            orders.append({"kind": "troop", "id": ARCHER_ID, "x": x, "y": y,
+                           "count": 1, "t_seconds": t_push + 8.0 + i * 0.2})
 
-    # 2. Coordinated main tanks on the chosen edge
+    # Optional Queen Walk opening (4 Healers + AQ clear flank before Thrower push)
+    walk_healers = 0
+    if queen_walk:
+        qx, qy = edge_pos(-p["funnel_offset"])
+        orders.append({"kind": "hero", "id": AQ_ID, "x": qx, "y": qy,
+                       "count": 1, "t_seconds": 0.6})
+        orders.append({"kind": "hero_ability", "id": AQ_ID,
+                       "t_seconds": min(constants.BATTLE_SECONDS - 5.0, 0.6 + p["aq_abil_dt"])})
+        walk_healers = 4
+        for i in range(walk_healers):
+            orders.append({"kind": "troop", "id": HEALER_ID, "x": qx, "y": qy,
+                           "count": 1, "t_seconds": 1.0 + i * 0.2})
+
+    # 2. Coordinated main push (Root Rider / Yeti / ET / Thrower) on the chosen edge
     spread = p["push_spread"]
-    tank_offsets = {4_000_110: 0.0, 4_000_053: p["yeti_delay"], 4_000_095: p["et_delay"]}
+    tank_offsets = {4_000_110: 0.0, 4_000_053: p["yeti_delay"],
+                    4_000_095: p["et_delay"], 4_000_132: 0.0}
     for uid in TANK_ORDER:
         cnt = units_by_id.get(uid, 0)
         t0 = t_push + tank_offsets[uid]
+        step_spread = min(spread, 0.85) if uid == 4_000_132 else spread
         for i in range(cnt):
-            offset = (i - (cnt - 1) * 0.5) * spread
+            offset = (i - (cnt - 1) * 0.5) * step_spread
             x, y = edge_pos(offset)
             orders.append({"kind": "troop", "id": uid, "x": x, "y": y,
-                           "count": 1, "t_seconds": t0 + i * 0.16})
+                           "count": 1, "t_seconds": t0 + i * 0.14})
+
+    # Optional Headhunter behind tanks toward defending heroes/CC
+    hh_cnt = units_by_id.get(HEADHUNTER_ID, 0)
+    for i in range(hh_cnt):
+        x, y = edge_pos((i - (hh_cnt - 1) * 0.5) * 0.8)
+        orders.append({"kind": "troop", "id": HEADHUNTER_ID, "x": x, "y": y,
+                       "count": 1, "t_seconds": t_push + 5.0 + i * 0.2})
 
     # Deploy any extra non-standard troops present in custom armies with the push.
-    handled_troops = set(TANK_ORDER) | {ARCHER_ID, HEALER_ID, WB_ID}
+    handled_troops = set(TANK_ORDER) | {ARCHER_ID, HEALER_ID, WB_ID, BALLOON_ID, HEADHUNTER_ID}
     for uid, cnt in units_by_id.items():
         if uid in handled_troops:
             continue
@@ -291,7 +341,7 @@ def compile_plan(genome: np.ndarray, layout: dict, army: dict,
             orders.append({"kind": "troop", "id": uid, "x": x, "y": y,
                            "count": 1, "t_seconds": t_push + 1.5 + i * 0.15})
 
-    # 3. Siege behind tanks along the exact push spine
+    # 3. Siege behind main push along the exact spine
     t_siege = t_push + p["siege_delay"]
     if isinstance(siege, dict) and siege.get("id"):
         sx, sy = edge_pos(0.0)
@@ -302,22 +352,23 @@ def compile_plan(genome: np.ndarray, layout: dict, army: dict,
                            "t_seconds": t_siege + p["siege_release_dt"]})
 
     # 4. Heroes + their individual timed abilities (relative to hero drop)
-    abil_map = {28_000_000: p["bk_abil_dt"], 28_000_001: p["aq_abil_dt"],
-                28_000_002: p["gw_abil_dt"], 28_000_004: p["rc_abil_dt"]}
+    abil_map = {BK_ID: p["bk_abil_dt"], DD_ID: p["bk_abil_dt"],
+                AQ_ID: p["aq_abil_dt"], GW_ID: p["gw_abil_dt"], RC_ID: p["rc_abil_dt"]}
     t_hero0 = t_push + p["hero_delay"]
-    for i, hero in enumerate(heroes):
+    main_heroes = [h for h in heroes if not (queen_walk and int(h["id"]) == AQ_ID)]
+    for i, hero in enumerate(main_heroes):
         hid = int(hero["id"])
         t_h = t_hero0 + i * 0.22
-        hx, hy = edge_pos((i - (len(heroes) - 1) * 0.5) * 0.9)
+        hx, hy = edge_pos((i - (len(main_heroes) - 1) * 0.5) * 0.9)
         orders.append({"kind": "hero", "id": hid, "x": hx, "y": hy,
                        "count": 1, "t_seconds": t_h})
         orders.append({"kind": "hero_ability", "id": hid,
                        "t_seconds": min(constants.BATTLE_SECONDS - 5.0, t_h + abil_map.get(hid, 12.0))})
 
-    # 5. Healers behind main push
-    healers = units_by_id.get(HEALER_ID, 0)
-    for i in range(healers):
-        x, y = edge_pos((i - (healers - 1) * 0.5) * 0.85)
+    # 5. Remaining healers behind main push
+    main_healers = max(0, healers - walk_healers)
+    for i in range(main_healers):
+        x, y = edge_pos((i - (main_healers - 1) * 0.5) * 0.8)
         orders.append({"kind": "troop", "id": HEALER_ID, "x": x, "y": y,
                        "count": 1, "t_seconds": t_push + p["healer_delay"] + i * 0.18})
 
@@ -378,6 +429,15 @@ def compile_plan(genome: np.ndarray, layout: dict, army: dict,
         orders.append({"kind": "spell", "id": SPELL_POISON, "x": qx, "y": qy,
                        "count": 1, "t_seconds": t_push + p["poison_dt"] + i * 8.0})
 
+    # Totem Spells walk down the push spine absorbing defense targeting for Throwers/heroes.
+    totem_cnt = spells_by_id.get(SPELL_TOTEM, 0)
+    if totem_cnt > 0:
+        for i in range(totem_cnt):
+            frac = p["totem_start_frac"] + (i / max(1, totem_cnt - 1)) * p["totem_span"]
+            tx, ty = line_pt(min(1.08, frac))
+            orders.append({"kind": "spell", "id": SPELL_TOTEM, "x": tx, "y": ty,
+                           "count": 1, "t_seconds": t_push + 1.0 + i * p["totem_gap"]})
+
     orders.sort(key=lambda o: o["t_seconds"])
     return orders
 
@@ -430,6 +490,8 @@ def load_checkpoint(path: Path) -> Optional[dict]:
     if payload.get("schema") != "ranked_rl/v2_strategy/1":
         return None
     best_raw = payload.get("best")
+    if best_raw and len(best_raw.get("genome") or ()) != GENE_COUNT:
+        best_raw = None
     return {
         "generation": int(payload.get("generation", 0)),
         "seed": int(payload.get("seed", 0)),

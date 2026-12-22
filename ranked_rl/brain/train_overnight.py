@@ -303,13 +303,25 @@ def run_training(args: argparse.Namespace) -> int:
     groups = planner_search._army_groups(army)
 
     state_meta = _load_state(state_path)
+    # Never inherit old progress/best scores when gene dimensionality changed (e.g. RR 33 -> Thrower 38).
+    if is_v2 and state_meta.get("generation", 0) > 0 and state_meta.get("gene_count") != v2_strategy.GENE_COUNT:
+        print(f"[overnight] gene_count changed ({state_meta.get('gene_count')} -> {v2_strategy.GENE_COUNT}); starting fresh state.", flush=True)
+        state_meta = {"elapsed_seconds": 0.0, "generation": 0, "battles_total": 0, "best_by_stage": {}}
     total_elapsed = float(state_meta.get("elapsed_seconds", 0.0))
     generation = int(state_meta.get("generation", 0))
     battles_total = int(state_meta.get("battles_total", 0))
     best_by_stage: dict = dict(state_meta.get("best_by_stage", {}))
 
+    start_stage = max(1, min(len(STAGES), int(getattr(args, "start_stage", 1))))
+    if generation == 0 and total_elapsed == 0.0 and start_stage > 1:
+        total_elapsed = STAGES[start_stage - 2].end_frac * total_seconds
+        print(f"[overnight] --start-stage {start_stage} ({STAGES[start_stage - 1].name}): "
+              f"starting at {total_elapsed/3600:.2f}h ({(total_seconds - total_elapsed)/3600:.2f}h active left).", flush=True)
+
     rng = np.random.default_rng(args.seed + generation)
     ckpt = v2_strategy.load_checkpoint(ckpt_path) if is_v2 else neuro_policy.load_checkpoint(ckpt_path)
+    if ckpt is not None and is_v2 and (not ckpt["population"] or len(ckpt["population"][0]) != v2_strategy.GENE_COUNT):
+        ckpt = None
     if ckpt is None:
         if is_v2:
             # Seed generation 0 with the coordinated default + mutated/random explorers.
@@ -476,6 +488,7 @@ def run_training(args: argparse.Namespace) -> int:
 
             _write_json_atomic(state_path, {
                 "engine": engine,
+                "gene_count": v2_strategy.GENE_COUNT if is_v2 else neuro_policy.WEIGHT_COUNT,
                 "elapsed_seconds": round(total_elapsed, 2),
                 "generation": generation,
                 "battles_total": battles_total,
@@ -512,7 +525,9 @@ def run_training(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=("v2", "neuro"), default="v2",
-                        help="v2=33-gene coordinated+spells+gear+pets (default), neuro=legacy 12,965-weight")
+                        help="v2=38-gene coordinated+spells+gear+pets (default), neuro=legacy 12,965-weight")
+    parser.add_argument("--start-stage", type=int, choices=(1, 2, 3, 4), default=1,
+                        help="skip already-solved stages on a fresh run (2=challenge TH16-18)")
     parser.add_argument("--backend", choices=("native", "mock"), default="native")
     parser.add_argument("--hours", type=float, default=10.5,
                         help="minimum active compute training duration (hours, sleep-proof)")

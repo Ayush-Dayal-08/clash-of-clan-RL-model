@@ -233,5 +233,5 @@ def test_levels_from_raw_player_data(tmp_path):
     assert levels["spells"][2_600_0005] == 6    # Freeze lvl 6 (player)
     assert levels["th_level"] == 17
     merged = army_sync.build_locked_army(levels, out_path=tmp_path / "locked_army.json")
-    root_rider = next(u for u in merged["units"] if u["id"] == 4_000_110)
-    assert root_rider["level"] == 3 and root_rider["level_source"] == "player_raw"
+    thrower = next(u for u in merged["units"] if u["id"] == 4_000_132)
+    assert thrower["level"] == 3 and thrower["level_source"] == "player_raw"
