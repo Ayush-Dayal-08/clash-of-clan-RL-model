@@ -250,11 +250,22 @@ def test_executor_scales_to_1920x1080_with_origin_and_blocks_hud_overlap():
     assert abs(tx - (10 + round(drop_1600[0] * 1.2))) <= 2
     assert abs(ty - (20 + round(drop_1600[1] * 1.2))) <= 2
 
-    # Bottom tip behind hero cards (ny >= 0.82) is blocked instead of clicking a card.
+    # Bottom tip behind hero cards (44, 44) cannot slide along a single edge -> blocked.
     calls_before = len(adapters.calls)
     assert not ex.click_tile(47.0, 47.0, cal, kind="troop", count=1)
     assert len(adapters.calls) == calls_before
     assert any(e.kind == "hud_blocked" for e in ex.events)
+
+    # Outer SE/SW border drops (e.g. Archer at grid (45.5, 32.8)) slide up clear of cards.
+    for nx, ny in ((48.5, 35.8), (35.8, 48.5)):
+        assert ex.click_tile(nx, ny, cal, kind="troop", count=1)
+        cy = adapters.calls[-1][2]
+        assert cy <= 20 + int(0.80 * 1080) + 2
+    assert sum(1 for e in ex.events if e.kind == "hud_clamped") == 2
+
+    res = ex.execute_plan([{"kind": "troop", "id": 4000001, "x": 48.5, "y": 35.8, "t_seconds": 0.0}],
+                          cal, slots={"troop": {4000001: 3}})
+    assert res["executed"] == 1 and res["skipped"] == 0 and res["hud_clamped"] == 3
 
 
 def test_normalized_button_calibration_roundtrip():

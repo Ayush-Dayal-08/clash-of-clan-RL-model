@@ -198,13 +198,26 @@ class SafeExecutor:
         from ranked_rl.vision import calibrate_diamond
         meta = calibration.get("meta") or {}
         cal_w, cal_h = meta.get("screen", (1600, 900))
-        pixel = calibrate_diamond.tile_to_pixel(
-            (float(tile_x) - constants.GRID_OFFSET,
-             float(tile_y) - constants.GRID_OFFSET), calibration)
-        # Refuse field clicks overlapping the bottom attack-bar cards (y >= 82% height).
-        if kind in ("troop", "hero", "siege") and pixel[1] / float(cal_h) >= 0.82:
-            self._log("hud_blocked", kind=kind, cal_px=(round(pixel[0], 1), round(pixel[1], 1)))
-            return False
+        gx = float(tile_x) - constants.GRID_OFFSET
+        gy = float(tile_y) - constants.GRID_OFFSET
+        pixel = calibrate_diamond.tile_to_pixel((gx, gy), calibration)
+        # Keep outer SE/SW border drops clear of the bottom attack-bar cards (y <= 80% height).
+        hud_limit = 0.80
+        if kind in ("troop", "hero", "siege") and pixel[1] / float(cal_h) > hud_limit:
+            orig_px = (round(pixel[0], 1), round(pixel[1], 1))
+            if gx > 44.0 and gy < 44.0:
+                while gy > 0.0 and pixel[1] / float(cal_h) > hud_limit:
+                    gy -= 0.5
+                    pixel = calibrate_diamond.tile_to_pixel((gx, gy), calibration)
+            elif gy > 44.0 and gx < 44.0:
+                while gx > 0.0 and pixel[1] / float(cal_h) > hud_limit:
+                    gx -= 0.5
+                    pixel = calibrate_diamond.tile_to_pixel((gx, gy), calibration)
+            if pixel[1] / float(cal_h) > hud_limit:
+                self._log("hud_blocked", kind=kind, cal_px=orig_px)
+                return False
+            self._log("hud_clamped", kind=kind, from_px=orig_px,
+                      to_px=(round(pixel[0], 1), round(pixel[1], 1)))
         sx = self.screen[0] / float(cal_w)
         sy = self.screen[1] / float(cal_h)
         px = self.origin[0] + int(round(pixel[0] * sx))
@@ -274,6 +287,8 @@ class SafeExecutor:
                 else:
                     ok = self.click_button(slot_btn, kind="select")
                     if ok:
+                        if not self.dry_run and kind in ("hero", "siege"):
+                            time.sleep(0.08)  # let BlueStacks latch hero/siege card selection
                         ok = self.click_tile(float(order.get("x", 22)), float(order.get("y", 22)),
                                              calibration, kind=kind,
                                              count=int(order.get("count", 1)))
@@ -300,8 +315,11 @@ class SafeExecutor:
             else:  # WAIT and unknown kinds are no-ops
                 pass
         elapsed = time.perf_counter() - started
+        hud_clamped = sum(1 for e in self.events if e.kind == "hud_clamped")
+        hud_blocked = sum(1 for e in self.events if e.kind == "hud_blocked")
         self._log("plan_complete", executed=executed, skipped=skipped,
-                  elapsed=round(elapsed, 3))
+                  hud_clamped=hud_clamped, hud_blocked=hud_blocked, elapsed=round(elapsed, 3))
         return {"executed": executed, "skipped": skipped, "elapsed": round(elapsed, 3),
                 "aborted": self.aborted_reason, "clicks_sent": self.clicks_sent,
-                "verified_drops": self.verified_drops}
+                "verified_drops": self.verified_drops,
+                "hud_clamped": hud_clamped, "hud_blocked": hud_blocked}
