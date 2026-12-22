@@ -311,6 +311,41 @@ def test_auto_calibrate_diamond_handles_zoom_pan_and_live_override():
     assert ctrl.active_calibration["corners"]["LEFT"][0] > 400.0
 
 
+def test_end_screen_star_counter_and_hard_layout_harvest(tmp_path):
+    def make_end_screen(lit: int) -> np.ndarray:
+        frame = np.full((900, 1600, 3), 40, dtype=np.uint8)
+        frame[int(0.81 * 900):int(0.91 * 900), int(0.43 * 1600):int(0.57 * 1600)] = (40, 210, 60)
+        for i, (nx, ny) in enumerate(((0.405, 0.315), (0.500, 0.250), (0.595, 0.315))):
+            if i < lit:
+                cx, cy = int(nx * 1600), int(ny * 900)
+                frame[cy - 25:cy + 25, cx - 25:cx + 25] = 240
+        return frame
+
+    # Non-end frame returns None.
+    assert live_controller.count_end_screen_stars(np.zeros((900, 1600, 3), np.uint8)) is None
+    for s in (0, 1, 2, 3):
+        assert live_controller.count_end_screen_stars(make_end_screen(s)) == s
+
+    # <2 star fail saves BOTH raw .png (never deleted) and .json layout.
+    layout = {"town_hall_level": 17, "objects": (
+        [{"code": "TH", "x": 20, "y": 20}]
+        + [{"code": "W", "x": i % 40, "y": 5 + i // 40} for i in range(65)]
+    )}
+    fail_res = live_controller.harvest_failed_layout(
+        make_end_screen(1), layout, stars=1, out_dir=tmp_path / "hard")
+    assert fail_res["action"] == "saved_hard"
+    assert fail_res["png"] and Path(fail_res["png"]).is_file()
+    assert fail_res["json"] and Path(fail_res["json"]).is_file()
+
+    # >=2 star win deletes the temporary scout PNG.
+    temp_png = tmp_path / "last_scout.png"
+    temp_png.write_bytes(b"png")
+    win_res = live_controller.harvest_failed_layout(
+        make_end_screen(2), layout, stars=2, out_dir=tmp_path / "hard", temp_png=temp_png)
+    assert win_res["action"] == "deleted_pass" and win_res["deleted_png"] is True
+    assert not temp_png.exists()
+
+
 def test_normalized_button_calibration_roundtrip():
     buttons = executor.ButtonCalibration()
     assert buttons.to_pixels("confirm_ok", SCREEN) == (int(0.50 * 1600), int(0.58 * 900))
