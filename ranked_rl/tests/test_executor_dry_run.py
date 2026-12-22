@@ -208,6 +208,26 @@ def test_button_calibration_and_default_slots_match_coc_bar():
     assert res_missing["executed"] == 0 and res_missing["skipped"] == 1
 
 
+def test_diamond_calibration_and_unclamped_border_deploy():
+    from ranked_rl.vision import calibrate_diamond
+
+    cal = calibrate_diamond.load_calibration()
+    assert calibrate_diamond.round_trip_error(cal) < 1e-6
+    assert cal["iso_consistency"] < 5.0
+
+    # Native tile (1.5, 25) -> vision (-1.5, 22), outside the NW grass edge (0, 22).
+    edge_px = calibrate_diamond.tile_to_pixel((0.0, 22.0), cal)
+    drop_px = calibrate_diamond.tile_to_pixel((-1.5, 22.0), cal)
+    assert drop_px[0] < edge_px[0] - 10 and drop_px[1] < edge_px[1] - 10
+
+    adapters = FakeAdapters()
+    ex = executor.SafeExecutor(adapters=adapters, stop=_ok_stop(), dry_run=False, seed=0)
+    ex.screen = SCREEN
+    assert ex.click_tile(1.5, 25.0, cal, kind="troop", count=1)
+    click_x, click_y = adapters.calls[1][1], adapters.calls[1][2]
+    assert abs(click_x - round(drop_px[0])) <= 2 and abs(click_y - round(drop_px[1])) <= 2
+
+
 def test_normalized_button_calibration_roundtrip():
     buttons = executor.ButtonCalibration()
     assert buttons.to_pixels("confirm_ok", SCREEN) == (int(0.50 * 1600), int(0.58 * 900))

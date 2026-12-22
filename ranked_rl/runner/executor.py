@@ -187,14 +187,17 @@ class SafeExecutor:
         return True
 
     # -- primitives ------------------------------------------------------------
-    def click_tile(self, tile_x: int, tile_y: int, calibration: dict,
+    def click_tile(self, tile_x: float, tile_y: float, calibration: dict,
                    kind: str = "troop", count: int = 1) -> bool:
-        """Click the battle field at a native tile (diamond-calibrated pixels)."""
+        """Click the battle field at a native tile (diamond-calibrated pixels).
+
+        Do not clamp to 0..43: outer troop drops sit on the ring outside the 44x44 grass.
+        """
         from ranked_rl.vision import calibrate_diamond
         pixel = calibrate_diamond.tile_to_pixel(
-            (constants.native_tile_to_grid(tile_x, tile_y)[0],
-             constants.native_tile_to_grid(tile_x, tile_y)[1]), calibration)
-        return self._click(int(pixel[0]), int(pixel[1]), kind=kind, count=count)
+            (float(tile_x) - constants.GRID_OFFSET,
+             float(tile_y) - constants.GRID_OFFSET), calibration)
+        return self._click(int(round(pixel[0])), int(round(pixel[1])), kind=kind, count=count)
 
     def click_button(self, button_name: str, screen: tuple[int, int] | None = None,
                      kind: str = "button") -> bool:
@@ -253,13 +256,13 @@ class SafeExecutor:
                 slot_btn = f"{kind}_slot_{slot_index}" if slot_index is not None else None
                 if slot_btn is None or slot_btn not in self.buttons.buttons:
                     # no calibrated slot button: click the field directly (card already selected)
-                    ok = self.click_tile(int(round(order.get("x", 22))), int(round(order.get("y", 22))),
+                    ok = self.click_tile(float(order.get("x", 22)), float(order.get("y", 22)),
                                          calibration, kind=kind,
                                          count=int(order.get("count", 1)))
                 else:
                     ok = self.click_button(slot_btn, kind="select")
                     if ok:
-                        ok = self.click_tile(int(round(order.get("x", 22))), int(round(order.get("y", 22))),
+                        ok = self.click_tile(float(order.get("x", 22)), float(order.get("y", 22)),
                                              calibration, kind=kind,
                                              count=int(order.get("count", 1)))
                 executed += ok
