@@ -218,3 +218,109 @@ def test_bench_offline_native_blocked_falls_back(tmp_path):
     # without the native runtime the harness falls back to the mock and says so
     assert report["backend"] in ("mock", "native")
     assert report["backend"] == "mock"
+
+
+@pytest.mark.skipif(not HAVE_TORCH, reason="torch not installed (optional in CI)")
+def test_ppo_gae_checkpoint_and_conditional_log_prob(tmp_path):
+    from ranked_rl.brain import ppo_trainer
+
+    # GAE hand-checked over a 2-step episode (gamma=0.9, lam=0.5).
+    adv, ret = ppo_trainer.compute_gae([1.0, 2.0], [0.5, 1.0], [0.0, 1.0], gamma=0.9, gae_lambda=0.5)
+    assert np.isclose(adv[1], 1.0, atol=1e-5)
+    assert np.isclose(adv[0], 1.4 + 0.9 * 0.5 * 1.0, atol=1e-5)
+    assert np.allclose(ret, adv + np.array([0.5, 1.0], dtype=np.float32))
+
+    # Conditional log-prob ignores tile_idx on WAIT / HERO_ABILITY.
+    logits = {
+        "action_type": torch.zeros(2, 5),
+        "card_idx": torch.zeros(2, 4),
+        "tile_idx": torch.zeros(2, 16),
+    }
+    lp_wait = ppo_trainer.masked_log_prob(
+        logits, {"action_type": torch.tensor([0, 2]),
+                 "card_idx": torch.tensor([0, 1]),
+                 "tile_idx": torch.tensor([0, 3])}, conditional=True)
+    lp_wait2 = ppo_trainer.masked_log_prob(
+        logits, {"action_type": torch.tensor([0, 2]),
+                 "card_idx": torch.tensor([0, 1]),
+                 "tile_idx": torch.tensor([15, 12])}, conditional=True)
+    assert torch.allclose(lp_wait, lp_wait2)
+
+    # Atomic checkpoint save/load round-trip.
+    model = ppo_trainer.MaskedFactoredActorCritic(11, 28, 10, 50, width=8, hidden=32)
+    path = tmp_path / "ppo_ckpt.pt"
+    ppo_trainer.save_ppo_checkpoint(path, model, meta={"best_mean": 88.5, "iteration": 3})
+    assert not path.with_suffix(".pt.tmp").exists()
+    loaded, payload = ppo_trainer.load_ppo_checkpoint(path)
+    assert payload["meta"]["best_mean"] == 88.5 and loaded.width == 8 and loaded.hidden == 32
+
+    # Masked PPO backward pass must produce strictly finite gradients on every parameter.
+    ppo = ppo_trainer.PPO(loaded, lr=3e-4)
+    grid = torch.rand(2, 11, 50, 50)
+    glob = torch.rand(2, 28)
+    masks = {
+        "action_type": torch.tensor([[True, True, False, False, False]] * 2),
+        "card_idx": torch.tensor([[True, True] + [False] * 8] * 2),
+        "tile_idx": torch.zeros(2, 2500, dtype=torch.bool),
+    }
+    masks["tile_idx"][:, :300] = True
+    acts = {"action_type": torch.tensor([0, 1]), "card_idx": torch.tensor([0, 1]),
+            "tile_idx": torch.tensor([0, 42])}
+    with torch.no_grad():
+        old_lp = ppo_trainer.masked_log_prob(loaded(grid, glob, masks), acts, conditional=True)
+    stat = ppo.update({"grid": grid, "global": glob, "actions": acts, "masks": masks,
+                       "advantages": torch.tensor([1.0, -1.0]),
+                       "returns": torch.tensor([1.0, 0.0]),
+                       "old_log_prob": old_lp}, conditional=True)
+    assert np.isfinite(stat["loss"]) and np.isfinite(stat["entropy"])
+    assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in loaded.parameters())
+
+
+def test_native_gym_env_obs_masks_and_hard_sampler(tmp_path):
+    from ranked_rl.sim import engine_client, native_gym_env
+
+    class FakeSession:
+        initial = {"frame": {"tick": 0, "buildings": []}}
+
+        def __init__(self):
+            self.cmds = []
+
+        def live_step(self, target_tick, commands=(), **_kw):
+            self.cmds.extend(commands)
+            return {
+                "finalTick": target_tick, "destruction": 100.0 if target_tick >= 400 else 25.0,
+                "stars": 3 if target_tick >= 400 else 0,
+                "contextFinished": target_tick >= 400,
+                "frame": {"tick": target_tick, "buildings": []},
+                "actorFrame": [target_tick, [[1, 28_000_001, 2560, 2560, 500, 1000]]],
+            }
+
+    army = _default_army()
+    env = native_gym_env.NativeAttackEnv(army, session_factory=lambda _doc: FakeSession())
+    obs, masks = env.reset_episode(None, _default_layout(),
+                                   engine_client.RobustScenario(castle=[], traps=[], wake_delay={}))
+    assert obs["grid"].shape == (11, 50, 50)
+    assert obs["global"].shape == (native_gym_env.global_obs_size(army),)
+    assert masks["action_type"][native_gym_env.WAIT] and masks["action_type"][native_gym_env.DEPLOY_CARD]
+    assert not masks["action_type"][native_gym_env.REDEPLOY_RECALL]
+
+    expert = env.expert_actions_from_orders([
+        {"kind": "troop", "id": 4000110, "x": 10, "y": 10, "t_seconds": 0.0},
+        {"kind": "hero", "id": 28000001, "x": 10, "y": 10, "t_seconds": 1.0},
+        {"kind": "hero_ability", "id": 28000001, "t_seconds": 2.0},
+    ])
+    assert len(expert) == 3 and expert[2][1] == native_gym_env.HERO_ABILITY
+
+    obs, rew, done, _ = env.step(expert[1][1], expert[1][2], expert[1][3])
+    assert rew > 0.0 and not done
+    assert env.action_masks()["action_type"][native_gym_env.HERO_ABILITY]
+
+    # Hard-negative sampler prioritizes hard_layouts/ when present.
+    hard_file = tmp_path / "fail_1star.json"
+    hard_file.write_text(json.dumps(_default_layout()), encoding="utf-8")
+    hard_pool = native_gym_env.load_hard_layouts(tmp_path)
+    assert len(hard_pool) == 1
+    rng = np.random.default_rng(0)
+    picks = [native_gym_env.sample_village([{"id": "normal"}], hard_pool, rng, hard_weight=0.7)["id"]
+             for _ in range(200)]
+    assert 100 <= picks.count("fail_1star") <= 180
