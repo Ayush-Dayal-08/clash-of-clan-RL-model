@@ -162,31 +162,51 @@ def prepare_layout(raw_layout: dict, *, orient: int, defense_scale: float,
     return {"objects": out_objs, "town_hall_level": th_level}
 
 
-def load_village_pool(villages_dir: Path | None = None) -> List[dict]:
-    """Load all NathanNT example villages enriched with catalog codes."""
+def load_village_pool(villages_dir: Path | None = None,
+                      extra_dir: Path | None = None) -> List[dict]:
+    """Load NathanNT example villages plus optional gitignored extra_layouts/."""
     vdir = Path(villages_dir) if villages_dir else (paths.NATHANNT_DIR / "examples" / "villages")
-    if not vdir.is_dir():
-        return []
-    table = id_adapter.resolve_all()
-    gid_map = {rec["global_id"]: code for code, rec in table.items()
-               if rec["global_id"] is not None}
     villages: List[dict] = []
-    for fpath in sorted(vdir.glob("th*.json")):
-        raw = json.loads(fpath.read_text(encoding="utf-8"))
-        inner = raw.get("village")
-        if not inner or "layout" not in inner:
-            continue
-        objs = []
-        for obj in inner["layout"].get("objects", []):
-            gid = obj.get("data", {}).get("global_id") if isinstance(obj.get("data"), dict) else None
-            enriched = dict(obj)
-            enriched.setdefault("code", gid_map.get(gid, ""))
-            objs.append(enriched)
-        villages.append({
-            "id": fpath.stem,
-            "town_hall_level": int(inner.get("town_hall_level", 17)),
-            "objects": objs,
-        })
+    seen_ids = set()
+    if vdir.is_dir():
+        table = id_adapter.resolve_all()
+        gid_map = {rec["global_id"]: code for code, rec in table.items()
+                   if rec["global_id"] is not None}
+        for fpath in sorted(vdir.glob("th*.json")):
+            raw = json.loads(fpath.read_text(encoding="utf-8"))
+            inner = raw.get("village")
+            if not inner or "layout" not in inner:
+                continue
+            objs = []
+            for obj in inner["layout"].get("objects", []):
+                gid = obj.get("data", {}).get("global_id") if isinstance(obj.get("data"), dict) else None
+                enriched = dict(obj)
+                enriched.setdefault("code", gid_map.get(gid, ""))
+                objs.append(enriched)
+            villages.append({
+                "id": fpath.stem,
+                "town_hall_level": int(inner.get("town_hall_level", 17)),
+                "objects": objs,
+            })
+            seen_ids.add(fpath.stem)
+    # Include extra imported TH16-TH17 layouts only when using default pool (keeps tests isolated).
+    edir = Path(extra_dir) if extra_dir else (paths.DATA / "extra_layouts" if villages_dir is None else None)
+    if edir is not None and edir.is_dir():
+        for fpath in sorted(edir.glob("*.json")):
+            try:
+                raw = json.loads(fpath.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            lid = str(raw.get("id") or fpath.stem)
+            objs = raw.get("objects")
+            if lid in seen_ids or not isinstance(objs, list) or len(objs) < 50:
+                continue
+            villages.append({
+                "id": lid,
+                "town_hall_level": int(raw.get("town_hall_level", 17)),
+                "objects": objs,
+            })
+            seen_ids.add(lid)
     return villages
 
 

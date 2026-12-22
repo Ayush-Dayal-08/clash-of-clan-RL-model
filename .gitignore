@@ -29,6 +29,8 @@ external/
 ranked_rl/.venv/
 ranked_rl/data/external_weights/
 ranked_rl/data/game_database/
+ranked_rl/data/extra_shots/
+ranked_rl/data/extra_layouts/
 ranked_rl/brain/checkpoints/
 *.apk
 *.so
