@@ -1,5 +1,9 @@
 {
   "schema": "ranked_rl/diamond_calibration/1",
+  "screen": [
+    1600,
+    900
+  ],
   "grid": 44,
   "native_map": 50,
   "grid_offset": 3,

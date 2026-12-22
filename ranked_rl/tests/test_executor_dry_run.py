@@ -228,6 +228,35 @@ def test_diamond_calibration_and_unclamped_border_deploy():
     assert abs(click_x - round(drop_px[0])) <= 2 and abs(click_y - round(drop_px[1])) <= 2
 
 
+def test_executor_scales_to_1920x1080_with_origin_and_blocks_hud_overlap():
+    from ranked_rl.vision import calibrate_diamond
+
+    cal = calibrate_diamond.load_calibration()
+    adapters = FakeAdapters()
+    ex = executor.SafeExecutor(adapters=adapters, stop=_ok_stop(), dry_run=False, seed=0)
+    ex.origin = (10, 20)
+    ex.screen = (1920, 1080)
+
+    # troop_slot_1 (0.1781, 0.9067) must hit 1920x1080 card (~352, 999), not 1600x900 Surrender.
+    assert ex.click_button("troop_slot_1", kind="select")
+    bx, by = adapters.calls[1][1], adapters.calls[1][2]
+    assert abs(bx - (10 + int(0.1781 * 1920))) <= 2
+    assert abs(by - (20 + int(0.9067 * 1080))) <= 2
+
+    # NW border drop scales by 1.2x plus window origin.
+    drop_1600 = calibrate_diamond.tile_to_pixel((-1.5, 22.0), cal)
+    assert ex.click_tile(1.5, 25.0, cal, kind="troop", count=1)
+    tx, ty = adapters.calls[3][1], adapters.calls[3][2]
+    assert abs(tx - (10 + round(drop_1600[0] * 1.2))) <= 2
+    assert abs(ty - (20 + round(drop_1600[1] * 1.2))) <= 2
+
+    # Bottom tip behind hero cards (ny >= 0.82) is blocked instead of clicking a card.
+    calls_before = len(adapters.calls)
+    assert not ex.click_tile(47.0, 47.0, cal, kind="troop", count=1)
+    assert len(adapters.calls) == calls_before
+    assert any(e.kind == "hud_blocked" for e in ex.events)
+
+
 def test_normalized_button_calibration_roundtrip():
     buttons = executor.ButtonCalibration()
     assert buttons.to_pixels("confirm_ok", SCREEN) == (int(0.50 * 1600), int(0.58 * 900))

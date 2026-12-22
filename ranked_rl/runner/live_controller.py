@@ -93,6 +93,8 @@ class LiveController:
             if self.gate == "g5" and not stop.arm():
                 self._decide("refused", reason="F12 kill switch failed to arm")
                 return False
+            if self.gate == "g4":
+                stop.arm()  # best-effort F12 on G4; focus guard remains active
         return True
 
     # -- SCOUT phase ------------------------------------------------------------------
@@ -332,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="combat-loop horizon (small value = quick dry run)")
     args = parser.parse_args(argv)
 
+    origin = (0, 0)
     screen = (1600, 900)
     army = train_overnight.load_training_army(args.army, include_loadout=True)
     dry_run = args.mode == "dry-run"
@@ -345,12 +348,31 @@ def main(argv: list[str] | None = None) -> int:
         def capture(x, y, w, h):
             return blank
     else:
-        calibration = calibrate_diamond.load_calibration()
+        import cv2
         from ranked_rl import _root_seams
         from ranked_rl.vision import parse_base
 
+        rect = _root_seams.anomaly_detector().get_bluestacks_rect()
+        if not rect:
+            print(json.dumps([{"kind": "refused", "detail": {"reason": "BlueStacks window not found"}}], indent=2))
+            return 1
+        wx, wy, ww, wh = rect
+        if abs((ww / float(wh)) - (16.0 / 9.0)) > 0.08:
+            print(json.dumps([{"kind": "refused", "detail": {
+                "reason": f"BlueStacks viewport {ww}x{wh} is not 16:9; press F11 fullscreen and retry"
+            }}], indent=2))
+            return 1
+        origin = (int(wx), int(wy))
+        screen = (int(ww), int(wh))
+        calibration = calibrate_diamond.load_calibration()
+        cal_w, cal_h = (calibration.get("meta") or {}).get("screen", (1600, 900))
+        print(f"[live] viewport=({wx},{wy},{ww},{wh}) scale=({ww/cal_w:.3f},{wh/cal_h:.3f})",
+              file=sys.stderr)
+
         def parse_fn(screenshot, calibration_dict):  # noqa: E306
-            return parse_base.parse_base(screenshot, calibration_dict,
+            frame = (cv2.resize(screenshot, (int(cal_w), int(cal_h)))
+                     if screenshot.shape[1] != cal_w or screenshot.shape[0] != cal_h else screenshot)
+            return parse_base.parse_base(frame, calibration_dict,
                                          parse_base.DiVitoBackend())
         capture = _root_seams.resource_tracker().capture_screen_rect
 
@@ -358,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     executor = executor_mod.SafeExecutor(
         adapters=None if dry_run else executor_mod.DefaultAdapters(),
         stop=stop, dry_run=dry_run, seed=args.seed)
+    executor.origin = origin
     executor.screen = screen
     tracker = live_tracker_mod.LiveTracker(capture, screen=screen, poll_interval=0.25)
     planner_fn = (make_v2_planner(args.checkpoint) if args.policy == "v2"
@@ -367,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         executor, tracker, army,
         planner_fn=planner_fn,
         parse_fn=parse_fn, seed=args.seed, live_mode=not dry_run, gate=args.gate)
-    screenshot = capture(0, 0, screen[0], screen[1])
+    screenshot = capture(origin[0], origin[1], screen[0], screen[1])
     outcome = controller.run_attack(screenshot, calibration, stop,
                                     slots=default_slots(army),
                                     battle_seconds=args.battle_seconds)

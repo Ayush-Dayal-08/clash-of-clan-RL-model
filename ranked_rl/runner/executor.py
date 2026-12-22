@@ -140,6 +140,7 @@ class SafeExecutor:
         self.events: list[ExecutionEvent] = []
         self._t0 = time.perf_counter()
         self.screen: tuple[int, int] = (1600, 900)
+        self.origin: tuple[int, int] = (0, 0)
         self.clicks_sent = 0
         self.verified_drops = 0
         self.aborted_reason: str | None = None
@@ -192,18 +193,29 @@ class SafeExecutor:
         """Click the battle field at a native tile (diamond-calibrated pixels).
 
         Do not clamp to 0..43: outer troop drops sit on the ring outside the 44x44 grass.
+        Scales calibration pixels from calibration['meta']['screen'] into self.screen + self.origin.
         """
         from ranked_rl.vision import calibrate_diamond
+        meta = calibration.get("meta") or {}
+        cal_w, cal_h = meta.get("screen", (1600, 900))
         pixel = calibrate_diamond.tile_to_pixel(
             (float(tile_x) - constants.GRID_OFFSET,
              float(tile_y) - constants.GRID_OFFSET), calibration)
-        return self._click(int(round(pixel[0])), int(round(pixel[1])), kind=kind, count=count)
+        # Refuse field clicks overlapping the bottom attack-bar cards (y >= 82% height).
+        if kind in ("troop", "hero", "siege") and pixel[1] / float(cal_h) >= 0.82:
+            self._log("hud_blocked", kind=kind, cal_px=(round(pixel[0], 1), round(pixel[1], 1)))
+            return False
+        sx = self.screen[0] / float(cal_w)
+        sy = self.screen[1] / float(cal_h)
+        px = self.origin[0] + int(round(pixel[0] * sx))
+        py = self.origin[1] + int(round(pixel[1] * sy))
+        return self._click(px, py, kind=kind, count=count)
 
     def click_button(self, button_name: str, screen: tuple[int, int] | None = None,
                      kind: str = "button") -> bool:
         screen = screen or self.screen
         x, y = self.buttons.to_pixels(button_name, screen)
-        return self._click(x, y, kind=kind, button=button_name)
+        return self._click(self.origin[0] + x, self.origin[1] + y, kind=kind, button=button_name)
 
     def _click(self, x: int, y: int, kind: str = "troop", count: int = 1,
                button: str | None = None) -> bool:
