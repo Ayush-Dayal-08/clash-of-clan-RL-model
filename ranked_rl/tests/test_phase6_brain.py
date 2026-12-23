@@ -255,7 +255,15 @@ def test_ppo_gae_checkpoint_and_conditional_log_prob(tmp_path):
     assert payload["meta"]["best_mean"] == 88.5 and loaded.width == 8 and loaded.hidden == 32
 
     # Masked PPO backward pass must produce strictly finite gradients on every parameter.
-    ppo = ppo_trainer.PPO(loaded, lr=3e-4)
+    ppo = ppo_trainer.PPO(loaded)
+    assert ppo.entropy_coef == 0.0005
+    # Conditional entropy excludes tile_idx on WAIT and HERO_ABILITY.
+    lg_zero = {"action_type": torch.zeros(2, 5), "card_idx": torch.zeros(2, 4),
+               "tile_idx": torch.zeros(2, 16)}
+    ent_wait = ppo_trainer.entropy_bonus(lg_zero, action_type=torch.tensor([0, 2]))
+    ent_dep = ppo_trainer.entropy_bonus(lg_zero, action_type=torch.tensor([1, 1]))
+    assert torch.allclose(ent_wait[0], torch.log(torch.tensor(5.0)), atol=1e-5)
+    assert ent_wait[1] > ent_wait[0] and ent_dep[0] > ent_wait[1]
     grid = torch.rand(2, 11, 50, 50)
     glob = torch.rand(2, 28)
     masks = {

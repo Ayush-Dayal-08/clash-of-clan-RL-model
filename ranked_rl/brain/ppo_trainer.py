@@ -113,14 +113,25 @@ def masked_log_prob(logits_by_head: dict, action: dict,
     return total + card_lp + tile_lp
 
 
-def entropy_bonus(logits_by_head: dict) -> torch.Tensor:
-    """Sum of per-head masked entropies (0 * -inf guarded in forward & backward)."""
+def entropy_bonus(logits_by_head: dict,
+                  action_type: Optional[torch.Tensor] = None) -> torch.Tensor:
+    """Sum of per-head masked entropies (0 * -inf guarded in forward & backward).
+
+    When `action_type` is supplied, skips unused heads (`card_idx` on WAIT,
+    `tile_idx` on non-DEPLOY_CARD) so tile entropy never floods non-deploy steps.
+    """
     total = torch.zeros_like(logits_by_head["action_type"][:, 0])
     for key in ("action_type", "card_idx", "tile_idx"):
         log_probs = F.log_softmax(logits_by_head[key], dim=-1)
         probs = log_probs.exp()
         safe_lp = torch.where(probs > 0, log_probs, torch.zeros_like(log_probs))
-        total = total - (probs * safe_lp).sum(-1)
+        head_ent = -(probs * safe_lp).sum(-1)
+        if action_type is not None:
+            if key == "card_idx":
+                head_ent = torch.where(action_type != WAIT, head_ent, torch.zeros_like(head_ent))
+            elif key == "tile_idx":
+                head_ent = torch.where(action_type == DEPLOY_CARD, head_ent, torch.zeros_like(head_ent))
+        total = total + head_ent
     return total
 
 
@@ -188,8 +199,8 @@ def load_ppo_checkpoint(path: Path, map_location: str = "cpu") -> Tuple[MaskedFa
 class PPO:
     """Clipped PPO over the factored masked heads (joint per-head gradients)."""
 
-    def __init__(self, model: MaskedFactoredActorCritic, lr: float = 3e-4,
-                 gamma: float = 0.99, clip: float = 0.2, entropy_coef: float = 0.01,
+    def __init__(self, model: MaskedFactoredActorCritic, lr: float = 1e-4,
+                 gamma: float = 0.99, clip: float = 0.2, entropy_coef: float = 0.0005,
                  value_coef: float = 0.5):
         self.model = model
         self.optimizer = torch.optim.Adam(model.parameters(), lr=lr)
@@ -200,7 +211,8 @@ class PPO:
         """One PPO step from a rollout batch (already masked at collection)."""
         logits = self.model(batch["grid"], batch["global"], batch["masks"])
         new_log_prob = masked_log_prob(logits, batch["actions"], conditional=conditional)
-        entropy = entropy_bonus(logits)
+        entropy = entropy_bonus(
+            logits, action_type=batch["actions"]["action_type"] if conditional else None)
         values = logits["value"]
 
         ratio = torch.exp(torch.clamp(new_log_prob - batch["old_log_prob"], -10.0, 10.0))
@@ -392,13 +404,21 @@ def _stack_batch(samples: List[dict], include_ppo: bool = False) -> dict:
 
 
 def _eval_suite(villages: List[dict]) -> List[Tuple[dict, int, str]]:
-    """Fixed held-out validation list across TH17-TH19 (hard_mode + legend_three)."""
+    """Fixed balanced validation suite across TH17-TH19 (up to 24 games)."""
     picked: List[Tuple[dict, int, str]] = []
     for th_target in (17, 18, 19):
         tier = [v for v in villages if int(v.get("town_hall_level", 0)) == th_target]
-        for v in tier[:2]:
-            picked.append((v, 0, "legend_three"))
-            picked.append((v, 3, "hard_mode"))
+        if not tier:
+            continue
+        if len(tier) >= 4:
+            for v in tier[:4]:
+                picked.append((v, 0, "legend_three"))
+                picked.append((v, 3, "hard_mode"))
+        else:
+            for v in tier[:2]:
+                for orient, mod in ((0, "legend_three"), (3, "hard_mode"),
+                                    (5, "legend_three"), (7, "hard_mode")):
+                    picked.append((v, orient, mod))
     if not picked:
         for v in villages[:3]:
             picked.append((v, 0, "hard_mode"))
@@ -533,11 +553,14 @@ def run_train_ppo(args) -> int:
     suite = _eval_suite(normal_pool)
     mods = (None, "legend_one", "legend_two", "legend_three", "hard_mode")
     deadline = time.perf_counter() + args.hours * 3600.0 if args.hours > 0 else float("inf")
+    max_iters = args.iterations if args.iterations > 0 else (1_000_000 if args.hours > 0 else 200)
+    metrics_path = paths.LOGS / "ppo_metrics.jsonl"
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
 
     backend, pool = _open_native_pool(args.workers)
     try:
         it = start_iter
-        while it < start_iter + args.iterations and time.perf_counter() < deadline:
+        while it < start_iter + max_iters and time.perf_counter() < deadline:
             it += 1
             t0 = time.perf_counter()
             model.eval()
@@ -575,18 +598,31 @@ def run_train_ppo(args) -> int:
                                               conditional=True))
             mean_loss = float(np.mean([x["loss"] for x in p_stats])) if p_stats else 0.0
             mean_ent = float(np.mean([x["entropy"] for x in p_stats])) if p_stats else 0.0
+            train_mean = float(np.mean(dests))
+            r2 = float(np.mean([x >= 2 for x in stars]))
+            r3 = float(np.mean([x >= 3 for x in stars]))
+            dt = time.perf_counter() - t0
+            record = {"iter": it, "eps": len(dests), "steps": len(rollout),
+                      "train_mean": round(train_mean, 2), "train_2star": round(r2, 3),
+                      "train_3star": round(r3, 3), "loss": round(mean_loss, 4),
+                      "entropy": round(mean_ent, 3), "entropy_coef": args.entropy_coef,
+                      "hard_pool": len(hard_pool), "dt": round(dt, 1),
+                      "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
             msg = (f"[ppo iter {it:3d}] eps={len(dests)} steps={len(rollout)} "
-                   f"mean={np.mean(dests):.1f}% 2*={np.mean([x>=2 for x in stars]):.2f} "
-                   f"3*={np.mean([x>=3 for x in stars]):.2f} loss={mean_loss:.3f} ent={mean_ent:.3f} "
-                   f"hard_pool={len(hard_pool)} dt={time.perf_counter()-t0:.1f}s")
-            if it % args.eval_every == 0 or it == start_iter + args.iterations:
+                   f"mean={train_mean:.1f}% 2*={r2:.2f} 3*={r3:.2f} loss={mean_loss:.3f} "
+                   f"ent={mean_ent:.3f} hard_pool={len(hard_pool)} dt={dt:.1f}s")
+            if it % args.eval_every == 0 or it == start_iter + max_iters:
                 ev = _evaluate_model(pool, model, suite, army, apk_meta, args.workers)
+                record["eval"] = ev
                 msg += f" | val={ev['mean']:.1f}% 2*={ev['rate_2star']:.2f} 3*={ev['rate_3star']:.2f}"
                 if ev["mean"] > best_mean:
                     best_mean = ev["mean"]
                     save_ppo_checkpoint(ckpt_path, model, ppo.optimizer,
                                         {"stage": "ppo", "iteration": it, "best_mean": best_mean, "eval": ev})
+                    record["new_best"] = True
                     msg += " *NEW BEST*"
+            with metrics_path.open("a", encoding="utf-8") as mf:
+                mf.write(json.dumps(record) + "\n")
             print(msg, flush=True)
     finally:
         backend.close()
@@ -652,7 +688,8 @@ def main(argv: list[str] | None = None) -> int:
     p_ppo = sub.add_parser("train-ppo", help="fine-tune closed-loop PPO on real libg.so")
     p_ppo.add_argument("--init", type=str, default=str(paths.CHECKPOINTS / "ppo_bc.pt"))
     p_ppo.add_argument("--checkpoint", type=str, default=str(paths.CHECKPOINTS / "ppo_best.pt"))
-    p_ppo.add_argument("--iterations", type=int, default=200)
+    p_ppo.add_argument("--iterations", type=int, default=0,
+                       help="0 = unbounded when --hours > 0 (else 200)")
     p_ppo.add_argument("--hours", type=float, default=0.0, help="0 = no wall-clock cap")
     p_ppo.add_argument("--episodes-per-iter", type=int, default=16)
     p_ppo.add_argument("--epochs", type=int, default=3)
@@ -660,9 +697,9 @@ def main(argv: list[str] | None = None) -> int:
     p_ppo.add_argument("--workers", type=int, default=4)
     p_ppo.add_argument("--width", type=int, default=24)
     p_ppo.add_argument("--hidden", type=int, default=192)
-    p_ppo.add_argument("--lr", type=float, default=3e-4)
-    p_ppo.add_argument("--entropy-coef", type=float, default=0.01)
-    p_ppo.add_argument("--eval-every", type=int, default=5)
+    p_ppo.add_argument("--lr", type=float, default=1e-4)
+    p_ppo.add_argument("--entropy-coef", type=float, default=0.0005)
+    p_ppo.add_argument("--eval-every", type=int, default=10)
     p_ppo.add_argument("--hard-weight", type=float, default=0.65)
     p_ppo.add_argument("--seed", type=int, default=0)
 
